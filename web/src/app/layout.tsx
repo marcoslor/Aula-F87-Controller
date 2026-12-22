@@ -1,21 +1,20 @@
-import type { Metadata } from "next";
-import "./globals.css";
+import type { Metadata, Viewport } from 'next';
+import { Archivo } from 'next/font/google';
+import './globals.css';
+
+const archivo = Archivo({ subsets: ['latin'], axes: ['wdth'], variable: '--font-archivo' });
 
 export const metadata: Metadata = {
-  title: "AULA F87 Controller",
-  description: "WebHID keyboard lighting controller for AULA F87",
+  title: 'F87 Pro Controller',
+  description: 'Lighting, keys, macros and settings for the AULA F87 Pro, straight from your browser.',
 };
+
+export const viewport: Viewport = { width: 'device-width', initialScale: 1 };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="en">
-      <head>
-        <link
-          href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap"
-          rel="stylesheet"
-        />
-      </head>
-      <body className="min-h-screen antialiased">{children}</body>
+    <html lang="en" className={archivo.variable}>
+      <body>{children}</body>
     </html>
   );
 }

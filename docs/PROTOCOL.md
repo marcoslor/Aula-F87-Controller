@@ -1,233 +1,230 @@
-# AULA F87 HID Protocol
+# AULA F87 Pro HID protocol
 
-Reverse-engineered from USB captures of the OEM Windows app (Wireshark + USBPcap).
-Confirmed working on macOS via `aula_f87.py`.
+Taken from the OEM driver itself (`OemDrv.exe`, decompiled with Ghidra) and checked byte for byte against the USB captures in [`captures/`](../captures/README.md). The web app implements all of it in [`web/src/lib/hid`](../web/src/lib/hid); its tests rebuild the OEM's frames from the same captures.
 
-**Where the captures live:** see [`captures/README.md`](../captures/README.md). In short: traces under `captures/windows-npcap-wireshark/` were taken on **native Windows** with **Npcap + Wireshark** (full USB control-transfer detail). Older VM sessions live under `captures/macos-host-wireshark-vm/` (**Wireshark on macOS host**, Windows guest running the OEM app).
+An earlier version of this document came from captures alone and got several things wrong. If you used it, read [Corrections](#corrections) first.
 
-## USB Identifiers
+Confidence: everything here is **from the binary**, and reading and writing every block over the dongle is **checked on an F87 Pro**. Parts marked † were never seen on the wire, so they are untested on hardware. Parts marked ‡ come from reading the [firmware](#firmware) and are also untested on hardware.
 
-| Mode | VID | PID |
-|------|------|------|
-| Wired | `0x258A` | `0x010C` |
-| Wireless (2.4G dongle) | `0x3554` | `0xFA09` |
+## Devices
 
-The keyboard exposes multiple HID collections. Control messages use **vendor-specific** collections (usage page `0xFF00`–`0xFFFF`). On the wireless dongle, both `0xFF02` and `0xFF04` accept commands identically.
+| Link | VID:PID | Interface | Transport |
+|------|---------|-----------|-----------|
+| 2.4 GHz dongle | `3554:FA09` | usage page `0xFF02`, usage 2 | 20-byte output/input reports, ID `0x13` |
+| Bluetooth | `3554:FA07` | usage page `0xFF02`, usage 2 | As over the dongle |
+| USB cable † | `258A:010C` | usage page `0xFF00`, usage 1 | 520-byte feature reports, ID `0x06` |
 
-## Fragment Layout
+The OEM app doesn't offer Bluetooth, but the channel is there. See [Bluetooth](#bluetooth).
 
-All communication uses **20-byte HID Output Reports**. There are no 520-byte packets — the keyboard speaks in individual 20-byte fragments:
+## Wireless frames
 
-```
-Byte   Purpose
-----   -------
- [0]   Report ID       (always 0x13)
- [1]   Command         (see Command Table)
- [2]   Sub-command     (0x0A=config, 0x25=palette, 0x1C=per-key, 0x01=confirm)
- [3]   Sequence        (fragment index within a multi-fragment message)
-[4–18] Payload         (15 bytes, depends on command)
- [19]  Checksum        (sum of bytes 0–18, mod 256)
-```
+| Byte | Meaning |
+|------|---------|
+| 0 | Report ID, `0x13` |
+| 1 | Command |
+| 2 | Number of packets in this block. In an echo, bit 7 set means "corrupt, send again" |
+| 3 | Packet index |
+| 4 | `argument << 4 \| data length` |
+| 5–18 | Up to 14 data bytes |
+| 19 | Sum of bytes 0–18, mod 256 |
 
-Every fragment sent by the host receives an **echo** — the keyboard returns the same 20 bytes. Always read the echo before sending the next fragment.
+**Writing:** wait 15 ms, send a packet, wait for its echo, resend up to 5 times on a timeout or a set bit 7.
 
-## Command Table
+**Reading:** send one packet with an empty body (`13 44 01 00 00 …`). The keyboard answers with the whole block.
 
-| Cmd byte | Name | Direction | Description |
-|----------|------|-----------|-------------|
-| `0x44` | READ | Host→KB | Request current config (keyboard responds with 10 fragments) |
-| `0x04` | WRITE | Host→KB | Write config (10 fragments, keyboard echoes each) |
-| `0x09` | COLOR | Host→KB | Write color palette (37 fragments, keyboard echoes each) |
-| `0x02` | PERKEY | Host→KB | Write per-key color map (28 fragments, keyboard echoes each) |
-| `0x0A` | SAVE | Host→KB | Commit changes to flash |
-| `0x88` | AUDIO | Host→KB | Stream audio visualization data (variable fragments, keyboard echoes each) |
+**Place reply packets by their index.** The dongle sometimes repeats one. The OEM driver appends packets in arrival order, so a repeat shifts the rest of its config by 14 bytes, and it writes that back. Every "fell back to rainbow" capture in this repo is that bug. Before writing a config, check that all ten packets arrived, that `0x38..0x39` are `FF FF` and that `0x7E..0x7F` are `5A A5`.
 
-## Effect Change Sequence
+### Commands
 
-The OEM app always performs these 4 phases in order. Skipping any phase causes the keyboard to ignore the change.
+| Write | Read | Block | Size | Argument |
+|-------|------|-------|------|----------|
+| `01` | `41` | Key matrix | 512 | Layer 0–3 |
+| `02` | `42` | Per-key colours | 384 | Colour group, 0 |
+| `03` | `43` | Macros | ≤ 4096, in 512-byte blocks | Block number |
+| `04` | `44` | Config | 128 | 0 |
+| `09` | `49` | Palette | 512 | 0 |
+| `05` | | Identify. F87 Pro replies `03 00 00 00 01 0b` | | |
+| `07` | | Is the keyboard online? | | |
+| `0A` | `4A` | Onboard profile in the OEM driver. This keyboard answers `4A` with the battery instead: percent, then the flags of the `05` notification | | |
+| `88` | | [Realtime stream](#realtime-stream) | | |
 
-### Phase 1: Read Current Config
+The OEM app applies changes in this order: matrices, macros, config, then palette (or per-key colours in self-define mode). It rereads the config just before writing it. There is no save or commit command.
 
-Send one READ/CONFIRM fragment:
+### Reading the large blocks
 
-```
-TX: 13 44 01 00  00 00 00 00 00 00 00 00 00 00 00 00 00 00 00  [checksum]
-     ^  ^  ^  ^
-     |  |  |  seq=0
-     |  |  subcmd=CONFIRM (0x01)
-     |  cmd=READ (0x44)
-     report_id=0x13
-```
+Checked on an F87 Pro over the dongle. The keyboard answers with fewer packets than the block needs, and byte 2 of its reply says how many: 36 for a matrix (504 bytes, 126 keys), 27 for per-key colours (378 bytes, three planes of 126) and 35 for the palette (490 bytes). What's missing is the unused end and the `5A A5` trailer. The config and macro blocks come back whole. With no macros, the directory is zeros.
 
-The keyboard responds with 10 fragments (seq 0–9), each with `cmd=0x44, subcmd=0x0A`:
+### Sleep
 
-```
-RX: 13 44 0A 00  0E 00 BB SS 01 00 00 04 04 07 AF EE 20 03 00  [checksum]
-                              ^^                   ^^  ^^  ^^
-                              |                    |   |   color mode
-                              |                    |   effect number (SW index 1-18 or 21)
-                              brightness (0-4)     apply flag (must be 0x00 on write)
-```
+A sleeping keyboard answers nothing, not even an echo, and may drop a block it was half-way through receiving. The web app then asks for the config every 0.4 s until something comes back, and sends that block again from its first packet.
 
-### Phase 2: Write Config (Read-Modify-Write)
+### Bluetooth
 
-Take the 10 fragments from phase 1, change `cmd` from `0x44` to `0x04`, modify the desired bytes in seq 0, recalculate checksum, and send all 10 back. The keyboard echoes each fragment.
+Checked on an F87 Pro, on macOS. The frames and commands are those of the dongle. Writing is just as safe: every packet is echoed, in about 45 ms. Notifications arrive too.
 
-**Config fragment 0 (seq=0) key bytes:**
+Reading loses packets. The keyboard sends one about every 4 ms, Bluetooth collects them every 15 ms, and mostly only the newest is still there. The timing repeats, so asking again brings the same ones: 40 plain reads of a key layer never completed it. Asking ten times in a burst, with a battery request (`4A`) first, does: the config is whole after about 3 bursts (2 s), a key layer after about 9 (5 s). The packet index in a request is ignored, and so is any request made during a reply, so wait until it has finished.
 
-| Offset | Purpose | Values |
-|--------|---------|--------|
-| 6 | Brightness | 0–4 (only in older understanding; see Per-Effect Table below for actual storage) |
-| 7 | Speed | 0–4 (only in older understanding; see Per-Effect Table below for actual storage) |
-| 8 | Confirm flag | **Must be `0x01`** on write |
-| 14 | Apply flag | **Must be `0x00`** on write. The keyboard sets this to `0x01` after applying. Writing `0x01` is a no-op. |
-| 15 | Effect number | 1–18 (built-in) or 21 (self-define / per-key) |
-| 17 | Color mode | `0x01` = custom color or colorful, `0x03` = default |
+### Notifications
 
-Fragments seq 1–9 contain per-effect settings, key mapping / zone data, and are passed through unchanged (except for the per-effect table entries if adjusting speed/brightness).
+The keyboard sends `0A` frames by itself:
 
-### Per-Effect Speed & Brightness Table
+| Data | Meaning |
+|------|---------|
+| `02 01`, `02 00` | Online; asleep or out of reach |
+| `05 pp xx` | Battery at `pp` percent. ‡ In `xx`, `01` and `10` are about the cable and charging |
+| `07 cc` | The config was saved. ‡ `cc` is its first byte |
 
-Each effect stores its own brightness and speed values in config fragments 4–6. The layout uses paired bytes `[brightness] [speed_byte]` for each effect:
+`07` comes after every config write. ‡ The Fn shortcuts for effect, brightness, speed, colour and the light strips, and Win lock, go through the same routine, so they send it too. It doesn't say what changed: read the config (`44`) again. Effect and colour report on the press, the rest once the key is let go. A key held against the end of its range saves nothing and sends nothing. Fn + B lights the battery gauge and sends nothing. ‡ The keyboard's own factory reset doesn't seem to report either.
 
-```
-cfg[4]: [0E FFFF] [eff1_B eff1_S] [eff2_B eff2_S] [eff3_B eff3_S] [eff4_B eff4_S] [eff5_B eff5_S] [eff6_B eff6_S]
-cfg[5]: [0E]      [eff7_B eff7_S] [eff8_B eff8_S] [eff9_B eff9_S] [eff10_B eff10_S] [eff11_B eff11_S] [eff12_B eff12_S] [eff13_B eff13_S]
-cfg[6]: [0E]      [eff14_B eff14_S] [eff15_B eff15_S] [eff16_B eff16_S] [eff17_B eff17_S] [eff18_B eff18_S] [pad]
-```
+‡ Over the cable the same data comes as input report `06`: `06 0A 07 cc`.
 
-**Fragment byte offsets for each effect:**
+## Wired feature reports †
 
-| Effect(s) | Config seq | First byte offset |
-|-----------|------------|-------------------|
-| 1–6       | 4          | 7 + (N-1)×2       |
-| 7–13      | 5          | 5 + (N-7)×2       |
-| 14–18     | 6          | 5 + (N-14)×2      |
+`06 cmd arg 00 chunks index lenLo lenHi data…`, padded to 520 bytes. To read, send the header with the read command and then get feature report `06`; data starts at byte 8. Wait 20 ms before each transfer, with 3 tries 70 ms apart.
 
-**Brightness byte:** Direct value 0–4.
+| Block | Write | Read |
+|-------|-------|------|
+| Key matrix | `03` | `83` |
+| Config | `04` | `84` |
+| Macros | `05` | `85` |
+| Per-key colours | `06` | `86` |
+| Palette | `0A` | `8A` |
+| Realtime, 126 × RGB | `08` | |
 
-**Speed byte encoding:**
+Blocks have the same contents as over the dongle.
 
-```
-Bits:  [speed:4][mode:4]
-         ^^^^    ^^^^
-         0-4     0x7 = colorful (rainbow)
-                 0x0 = single-color
-```
+## Config (128 bytes)
 
-The high nibble stores the speed (0–4). The low nibble stores the color mode: `0x7` for colorful/rainbow, `0x0` for single-color. Example: `0x47` = speed 4, colorful.
-
-### Phase 3: Write Color Palette
-
-Send 37 fragments with `cmd=0x09, subcmd=0x25`, seq 0x00–0x24. The payload contains RGB triplets for the effect's color slots. The final fragment (seq 0x24) has a `0x5AA5` trailer as an end marker.
-
-**Palette fragment 1 (seq=1) custom color slot:**
-
-| Offset | Purpose | Values |
-|--------|---------|--------|
-| 8 | Red | 0–255 |
-| 9 | Green | 0–255 |
-| 10 | Blue | 0–255 |
-| 12 | Active flag | `0xFF` when custom color is active |
-
-The OEM app sends this palette on every effect change, even for effects that don't use custom colors.
-
-### Phase 4: Save
-
-Send one SAVE/CONFIRM fragment:
-
-```
-TX: 13 0A 01 00  04 07 00 00 00 00 00 00 00 00 00 00 00 00 00  [checksum]
-```
-
-## Per-Key RGB Mode (Self-Define)
-
-Fully implemented in `aula_f87.py`. Uses effect number **21** (`0x15`, "Self_define") with a dedicated per-key color map protocol.
-
-### Sequence
-
-1. **Read config** — same as Phase 1 above
-2. **Write config** — set effect to 21, confirm flag=`0x01`, apply flag=`0x00`, color mode=`0x01`
-3. **Write per-key map** — 28 fragments with `cmd=0x02, subcmd=0x1C`
-4. **Save** — same as Phase 4 above
-
-### Per-Key Color Map Layout
-
-The map uses 3 separate color planes (R, G, B), each spanning 9 fragments of 14 bytes, covering 126 LED indices. Fragment 27 is a trailer.
-
-```
-Total: 28 fragments  (seq 0–27)
-  Plane R:  seq  0– 8  (9 fragments × 14 bytes = 126 entries)
-  Plane G:  seq  9–17
-  Plane B:  seq 18–26
-  Trailer:  seq 27     (6 bytes: [0x06 ... 0x5A 0xA5 ...])
-```
-
-**Each fragment payload (bytes 4–18):**
-
-| Offset | Purpose |
+| Offset | Meaning |
 |--------|---------|
-| 4 | `0x0E` (data marker) |
-| 5–18 | 14 color values for consecutive LED indices |
+| `03` | Debounce: 0–4 for 1–5 ms |
+| `09` | 1 in self-define (per-key) mode, otherwise 0. ‡ This decides, not `0A`: reached with Fn + Insert, `0A` holds `12` |
+| `0A` | Effect id. 0 is off, `15` is self-define |
+| `05`–`08` | ‡ One brightness, speed and colour for every effect, instead of each effect's own |
+| `0B` | `20` + colour group |
+| `0C` | ‡ Bluetooth slot |
+| `0E` | ‡ Connection: 0 USB, 1 Bluetooth, 2 2.4 GHz |
+| `0F`, `10` | ‡ Win lock, lock all keys |
+| `12`–`15` | ‡ [Light strip](#light-strips) in the sides: mode, colour, brightness, speed |
+| `16` | ‡ Longest press that counts as a tap, in 20 ms units. At 0 the whole tap layer is ignored |
+| `19` | ‡ Not 0: reverses the direction of rainbow waves |
+| `1B` | ‡ System: 0 Windows, 1 Android, 2 Mac, 3 iOS |
+| `1C`–`1F` | ‡ [Light strip](#light-strips) beside the badge: mode, colour, brightness, speed |
+| `18` | Sleep timer in 30-second units, 0 is never |
+| `38`–`39` | `FF FF` from the OEM app's reset. A real keyboard also had `80 FF`; meaning unknown |
+| `3A + 2(n−1)` | Effect *n*: brightness 0–4. ‡ Bit 7 reverses the direction of effects 11, 15 and 16. The OEM app never sets it |
+| `3B + 2(n−1)` | Effect *n*: `speed << 4 \| colour slot`. Speed 0–4. Slot 0–6 is a palette entry, 7 is colourful |
+| `75` + colour group | ‡ Brightness of per-key colours, 0–4 |
+| `7E`–`7F` | `5A A5` |
 
-LED index within a plane: `fragment_within_plane × 14 + byte_position` (0-indexed within the 14 data bytes).
+Change only what you mean to and write every other byte back as you read it.
 
-**Trailer fragment (seq 27):**
+### Light strips
 
-```
-Payload: 06 00 00 5A A5 00 00 00 00 00 00 00 00 00 00
-                  ^^^^^ end marker
-```
+‡ The keyboard has two strips of five LEDs. The OEM app hides both for this model.
 
-## Critical Discovery: Byte 14 (Apply Flag)
+| Byte | Meaning |
+|------|---------|
+| 0 | Mode: 0 off, 1 wave, 2 cycle, 3 steady, 4 breathe |
+| 1 | Colour for steady and breathe: 0–6 are red, green, blue, yellow, magenta, cyan, white. 7 is black |
+| 2 | Brightness 0–4, 0 is off |
+| 3 | Speed 0–2 |
 
-The most important protocol detail: **byte 14 of config fragment 0 must be `0x00` when writing.** The keyboard firmware sets it to `0x01` after applying a config. If you read the current config and write it back without clearing byte 14, the keyboard treats it as "already applied" and ignores the write entirely.
+The strip at `1C` also shows the battery level, one LED for each fifth, whatever its settings are. That is the strip beside the AULA badge. Fn + B (`07 00 00 0C`) switches it to the battery level, and the shortcut for its next mode (`08 00 00 02`) switches it back; charging and a low battery bring the level up too. This is a flag in the processor's memory: it isn't in the config, no command sets or reads it, and neither shortcut sends a notification when it changes. So an app can neither show nor choose it. The one at `12` lights the bars in the sides, seen on a real board.
 
-This was the key fix that made the script work.
+## Palette (512 bytes)
 
-## Checksum
+Seven RGB colours for each effect: slot *s* of effect *n* is at `21n + 3s`. The trailer `5A A5` is at `1FA`. Factory colours are red, green, blue, yellow, magenta, cyan and white for effects 1–13.
 
-```
-checksum = sum(fragment[0:19]) & 0xFF
-```
+## Per-key colours (384 bytes)
 
-Simple modular sum of the first 19 bytes, stored in byte 19.
+Three planes of 126 bytes: red at `000`, green at `07E`, blue at `0FC`, each indexed by the key's number below. The rest is zero. Shown when the config has effect `15` and `09` = 1.
 
-## 19 Supported Effects
+## Key matrix (512 bytes)
 
-The effect number in byte 15 is the **software index** (1st column of `LedOpt` in KB.ini), not the hardware ID:
+Four bytes per key, indexed by the same numbers. `5A A5` at `1FE`. Layers: 0 base, 1 Fn, 2 Fn2, 3 tap.
 
-The firmware defines effects 1–18 plus 21 (self-define), but this repository intentionally exposes a reduced app list:
+| Bytes | Action |
+|-------|--------|
+| `00 mods key2 key1` | Keyboard. `mods` is the HID modifier bitmap. All zero disables the key |
+| `01 btn clicks 00` | Mouse button: 1 left, 2 right, 3 middle, 4 forward, 5 back. `08`/`09` scroll up/down |
+| `02 00 hi lo` | HID consumer usage |
+| `03 mode count id` | Macro. Mode 1 plays `count` times, 2 while held, 4 until a key is pressed |
+| `07 00 00 xx` | `01` Win lock, `02` lock all, `04` reset, `05`–`07` Bluetooth 1–3, `08` 2.4 GHz, `0C` battery, `18` Windows, `19` Android, `1A` Mac, `1B` iOS |
+| `08 what dir zone` | Lighting. What: 0 effect, 2 colour, 3 brightness, 4 speed. Dir: 0 cycle, 1 up, 2 down. Zone: 0 keys, 1 side strip, 2 badge strip |
+| `0D nn 00 00` | Fn (0) or Fn2 (1) |
 
-- `0`: `OFF` (turn lights off)
-- `1–5`, `7–13`, `15–17` (working UI/CLI effects)
-- `6`, `9`, `14`, `18`: unsupported in this implementation (omitted from CLI/UI)
-- `21`: per-key mode (exposed via `perkey`)
+The names for `18`–`1B` come from the manuals, not the binary. `07 00 00 0A` (Fn + G) is unidentified. The factory layers are in [`actions.ts`](../web/src/lib/actions.ts).
 
-| # | Name | Speed | Color |
-|---|------|-------|-------|
-| 1 | Fixed_on | no | yes |
+## Macros (≤ 4096 bytes)
+
+A directory of `address, size` pairs (both 16-bit little endian), one per macro, with addresses counted from the start of the directory. Then each macro: a byte with the name's length, the name in UTF-16LE (30 characters at most), and 4-byte events:
+
+`release << 7 | type << 4 | delay >> 16`, `delay >> 8`, `delay`, `code`
+
+Types: 1 key (HID usage, modifiers `E0`–`E7`), 2 mouse button (bitmap), 3 and 4 movement in x and y, 5 wheel. The delay is in milliseconds and comes **after** the event.
+
+## Effects
+
+| Id | OEM name | Speed | Colour |
+|----|----------|:-----:|:------:|
+| 0 | Off | | |
+| 1 | Fixed on | | yes |
 | 2 | Respire | yes | yes |
-| 3 | Rainbow | yes | no |
-| 4 | Flash_away | yes | yes |
+| 3 | Rainbow | yes | |
+| 4 | Flash away | yes | yes |
 | 5 | Raindrops | yes | yes |
-| 6 | Rainbow_wheel | yes | yes |
-| 7 | Ripples_shining | yes | yes |
-| 8 | Stars_twinkle | yes | yes |
-| 9 | Shadow_disappear | yes | yes |
-| 10 | Retro_snake | yes | yes |
-| 11 | Neon_stream | yes | yes |
+| 7 | Ripples shining | yes | yes |
+| 8 | Stars twinkle | yes | yes |
+| 10 | Retro snake | yes | yes |
+| 11 | Neon stream | yes | yes |
 | 12 | Reaction | yes | yes |
-| 13 | Sine_wave | yes | yes |
-| 14 | Retinue_scanning | yes | yes |
-| 15 | Rotating_windmill | yes | no |
-| 16 | Colorful_waterfall | yes | no |
-| 17 | Blossoming | yes | no |
-| 18 | Rotating_storm | yes | yes |
-| 21 | Self_define (per-key) | no | no |
+| 13 | Sine wave | yes | yes |
+| 15 | Rotating windmill | yes | |
+| 16 | Colorful waterfall | yes | |
+| 17 | Blossoming | yes | |
+| 21 | Self-define | | per key |
 
-All effects support brightness 0–4. Effects with "Speed: yes" support speed 0–4.
-Effects with "Color: yes" support both `--color R G B` (single color) and `--colorful` (rainbow) modes.
+The driver masks 6, 9, 14 and 18 for this model (`LedMask=0x22120`). ‡ It hides nothing good: the firmware has no code for 6, 9 and 14, and 18 only leads to self-define mode.
+
+### How the effects run
+
+‡ Worked out from the firmware's code, and by running that code in an emulator. The app's preview is a port of it, tested against the emulator picture by picture (`web/src/lib/effects.ts`).
+
+**Speed.** Each effect waits a set time between steps. But a step means recalculating the LEDs, and the processor is slow at it: 24 MHz, with about half of that spent refreshing the LED matrix (a column every 100 µs). So the real interval is longer than the wait, and at high speeds it is mostly drawing time.
+
+| Effect | Wait at speeds 0–4, ms | Real interval, ms |
+|---|---|---|
+| Respire | 45 35 25 15 5 | 64 54 44 34 24 |
+| Rainbow | 45 35 25 15 6 | 59 50 40 30 21 |
+| Flash away | 80 60 40 20 8 | 100 68 67 35 34 |
+| Raindrops | 120 100 80 50 20 | 131 131 99 67 35 |
+| Ripples | 88 68 48 28 8 | 107 104 69 36 35 |
+| Stars twinkle | 120 100 80 50 20 | 130 130 98 66 34 |
+| Snake | 120 90 70 45 1 | 129 97 97 65 33 |
+| Neon stream | 30 24 18 12 6 | 47 41 35 29 23 |
+| Reaction (each fade) | 32 24 18 16 6 | 63 56 50 47 37 |
+| Sine wave | 115 95 75 55 30 | 140 107 107 74 42 |
+| Windmill | 32 24 16 8 1 | 58 50 42 34 27 |
+| Waterfall | 46 36 26 16 6 | 46 36 26 16 15.6 |
+| Blossoming | 50 40 30 20 8 | 50 40 30 20 19 |
+
+The waits are exact. The real intervals rest on instruction timings for this processor, scaled once so that Waterfall at speed 4 takes 3.00 s for a full round, as measured in a video of a real keyboard. The other effects have not been filmed yet.
+
+**Fading.** Flash, Raindrops, Ripples, Stars, Snake and Sine light a key at level 32 and take one off on every fade (two in Sine). The light is linear in the level. Fades run on their own timer, asking for 11 to 16 ms (3 in Sine) but taking about 33, *whatever the speed setting*. So a key in Ripples goes dark in about 1.1 s at every speed; the setting only changes how fast the ring travels. In Reaction the speed setting is the fade.
+
+**Shapes.** Effects draw on a grid of 6 rows by 17 columns.
+
+- Ripples: from the pressed key, one key further per step in all four directions, counted in rows plus columns. That makes a diamond. Flash is the same along one row.
+- Sine: Ripples again, started every six steps from column 6, from the top and bottom row in turn. The double fade leaves two zigzags that cross.
+- Waterfall: the hue moves 1 per step, and each row is 25 further on. Stream: 2 per step, 7 per column. Blossoming: 2 per step, 13 per ring around the `8` key. The hue circle has 192 steps, on a curve.
+- Windmill: a table of angles, on its own circle of 128 colours.
+- Colourful Ripples, Flash, Raindrops, Snake, Sine and Reaction pick a random hue for every key they light.
+- Raindrops: one random column starts a drop per step. Stars: five tries per step at a dark key.
+
+**Light strips** get their turn after the keys are drawn, so an effect that keeps the processor busy slows them down: Wave at speed 2 goes from 5 ms a step to about 35 next to Ripples.
+
+**Brightness** 0–4 is 0, 25, 50, 75 and 100 %, linear. The firmware applies no gamma to colours.
 
 ## Key Map (87-key TKL)
 
@@ -242,41 +239,9 @@ LED indices from KB.ini `K#` entries:
 | Shift | LShift=4, Z=10, X=16, C=22, V=28, B=34, N=40, M=46, ,=52, .=58, /=64, RShift=82, Up=94 |
 | Ctrl | LCtrl=5, LWin=11, LAlt=17, Space=35, RAlt=53, Fn=59, App=65, RCtrl=83, Left=89, Down=95, Right=101 |
 
-### Key Group Aliases
+## Realtime stream
 
-For convenience, the following group names can be used to address multiple keys at once:
-
-| Group | Keys |
-|-------|------|
-| `wasd` | W, A, S, D |
-| `arrows` | Up, Down, Left, Right |
-| `fkeys` | F1–F12 |
-| `numrow` | 1–0 |
-
-## Audio Streaming Mode (Audio Dance)
-
-Reverse-engineered from pcapng captures of the OEM "Audio Dance" feature. The PC performs all audio processing host-side and streams per-key brightness updates to the keyboard in real-time.
-
-### Protocol
-
-Uses `cmd=0x88` with **no read/config/save phases** — just stream directly.
-
-| Field | Value | Notes |
-|-------|-------|-------|
-| byte 1 | `0x88` | Audio streaming command |
-| byte 2 (subcmd) | `0x01`–`0x0E` | Number of fragments in this frame |
-| byte 3 | `0x00`–`N` | Fragment sequence, resets each frame |
-| byte 4 | `0x1E` (non-last) / `0x10+N` (last) | Payload length marker |
-| bytes 5–18 | Data | `(brightness, led_index)` pairs |
-| byte 19 | Checksum | Standard `sum(0:19) & 0xFF` |
-
-**Idle frame**: subcmd=`0x01`, single fragment, payload `0x23` + zeros.
-
-**Active frame**: subcmd = number of fragments = `ceil(data_bytes / 14)`. Each fragment carries 14 bytes of data (except the last, which may be shorter). The OEM app sends each frame 3–5 times for redundancy.
-
-**Data encoding**: A stream of `(brightness, led_index)` byte pairs, only for keys with brightness > 0. Brightness is 0–255, led_index matches the key map.
-
-**Last fragment datalen**: `0x10 + actual_data_bytes_in_this_fragment`. For example, if the last fragment has 6 data bytes, byte 4 = `0x16`.
+Command `88`: the host sends whole frames with no preamble and nothing is stored. Data is a run of `R, G, B, count, index…` groups; keys not listed are off. See [STREAMING.md](STREAMING.md).
 
 ### Audiobar Layout
 
@@ -292,12 +257,29 @@ Col 10 (treble): Right×3 → PgDn → PgUp → Pause
 
 The host captures audio, computes FFT into 11 band levels (0–6), and lights up keys from the bottom of each column upward based on the band energy.
 
-## Direct RGB Mode (OpenRGB-compatible)
+## Firmware
 
-Not yet implemented in `aula_f87.py`. OpenRGB uses Feature Reports (report ID `0x06`) with 520-byte buffers for per-key RGB control. This is a separate protocol path from the effect control described above and requires keepalive packets every ~500ms.
+The images come with the OEM updater, encrypted. They were only read as files; nothing was dumped from a keyboard or flashed to one.
+
+After the header (`5A A5 "SINO" 258a 010c f000`), 0xF000 bytes are encrypted with a variant of TEA: 32 rounds, sum starting at `C6ED3720`, delta `61C89647`. Four key bytes follow the image. The method is from [castleberrysam's notes](https://gist.github.com/castleberrysam/2510f3e87b3d313a27320f165ef5e1cc). The result is 8051 code. The config lives in RAM at `0309`, so offset = address − `0309`, and its factory copy is in code at `C400`.
+
+## Corrections
+
+| The old document said | The driver does |
+|---|---|
+| Byte 2 is a sub-command | It is the packet count |
+| Payload byte 0 is a `0E` marker | It is `argument << 4 \| length`; 14 is just a full packet |
+| `0A … 07` saves to flash | It is a notification from the keyboard. Nothing needs saving |
+| Config `03` is a confirm flag that must be 1 | It is the debounce time. Writing 1 set everyone to 2 ms |
+| Config `09` is an "apply" flag that must be 0 | It is 1 in self-define mode |
+| Custom colours go in palette row 1 | Each effect has its own row |
+| The low nibble of the speed byte is a colour mode | It is the palette slot, 7 for colourful |
+| Wired realtime frames hold 122 LEDs | They hold 126 |
+
+`python-cli/` still follows the old reading.
 
 ## References
 
-- [OpenRGB Sinowealth Controller](https://gitlab.com/CalcProgrammer1/OpenRGB/-/tree/master/Controllers/SinowealthController/SinowealthKeyboard10cController) — direct RGB protocol
-- [SignalRGB AULA Plugin](https://github.com/NollieL/SignalRgb_CN_Key) — key map reference
-- [sinowealth-kb-tool](https://github.com/carlossless/sinowealth-kb-tool) — firmware backup/restore
+- [OpenRGB Sinowealth Controller](https://gitlab.com/CalcProgrammer1/OpenRGB/-/tree/master/Controllers/SinowealthController/SinowealthKeyboard10cController)
+- [SignalRGB AULA Plugin](https://github.com/NollieL/SignalRgb_CN_Key)
+- [sinowealth-kb-tool](https://github.com/carlossless/sinowealth-kb-tool)

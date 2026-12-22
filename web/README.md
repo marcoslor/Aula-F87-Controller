@@ -1,36 +1,25 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# Web app
 
-## Getting Started
+The browser controller for the AULA F87 Pro. See the [project README](../README.md) for what it does.
 
-First, run the development server:
-
-```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
+```sh
+bun install
 bun dev
+bun test
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+## How it's checked
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+The tests rebuild the official driver's USB frames from captures of it, and run the connection code against a simulated dongle that repeats, drops and rejects packets. The lighting effects are a port of the firmware's own code, speeds included, and are compared with pictures recorded from the firmware in an emulator. See [How the effects run](../docs/PROTOCOL.md#how-the-effects-run).
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+## Screenshots
 
-## Learn More
+With `bun run build && bun run start` running and Google Chrome installed:
 
-To learn more about Next.js, take a look at the following resources:
+```sh
+bun run capture
+```
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+## Command line study
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
-
-## Deploy on Vercel
-
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
-
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+`/ascii` is a second interface over the same state and USB code: one command line, and a keyboard drawn in characters that previews a line before you run it. It is a design study for the coming terminal app, not complete. The code is in `src/poc/ascii`.
