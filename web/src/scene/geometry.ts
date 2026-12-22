@@ -1,0 +1,413 @@
+/** Keycap and case shapes. One unit is one key (19.05 mm). */
+
+import * as THREE from 'three';
+import { BOARD_H, BOARD_W, type Key } from '@/lib/layout';
+
+const CORNER = 5;
+const SPAN = 8;
+
+/**
+ * The shape of a cap in each row, measured from a photo of the side: height,
+ * tilt of the top (radians, + leans toward the typist), and how far the top
+ * sits in from the front and the back of the base. The front slopes more than
+ * the back, so it can be seen from above.
+ */
+const PROFILE = [
+  { h: 0.58, tilt: 0.01, front: 0.198, back: 0.142 },
+  { h: 0.58, tilt: -0.005, front: 0.213, back: 0.132 },
+  { h: 0.48, tilt: -0.044, front: 0.16, back: 0.11 },
+  { h: 0.44, tilt: -0.107, front: 0.179, back: 0.077 },
+  { h: 0.455, tilt: -0.215, front: 0.228, back: 0.057 },
+  { h: 0.455, tilt: -0.22, front: 0.244, back: 0.051 },
+];
+
+/** How far the top sits in from the sides. */
+const SIDE_INSET = 0.142;
+/** The edge around the top is crisp. The corners are round. */
+const FILLET = 0.016;
+const TOP_CORNER = 0.092;
+const FOOT_CORNER = 0.03;
+/** The top is hollowed from side to side: a shallow U, seen from the front. */
+const DISH = 0.045;
+/** The top face that legends are laid out for. Real ones are fitted onto it. */
+const LEGEND_FACE = { inset: 0.098, d: 0.372, back: -0.048 };
+
+type Point = [x: number, z: number];
+
+/** A rounded rectangle, always with the same number of points. */
+function ring(hw: number, hd: number, r: number): Point[] {
+  const points: Point[] = [];
+  const corners: [number, number, number][] = [
+    [hw - r, -hd + r, -Math.PI / 2],
+    [hw - r, hd - r, 0],
+    [-hw + r, hd - r, Math.PI / 2],
+    [-hw + r, -hd + r, Math.PI],
+  ];
+  corners.forEach(([cx, cz, start], i) => {
+    for (let s = 0; s <= CORNER; s++) {
+      const a = start + (s / CORNER) * (Math.PI / 2);
+      points.push([cx + Math.cos(a) * r, cz + Math.sin(a) * r]);
+    }
+    const end = points[points.length - 1];
+    const [nx, nz, na] = corners[(i + 1) % 4];
+    const next: Point = [nx + Math.cos(na) * r, nz + Math.sin(na) * r];
+    for (let s = 1; s < SPAN; s++) {
+      const t = s / SPAN;
+      points.push([end[0] + (next[0] - end[0]) * t, end[1] + (next[1] - end[1]) * t]);
+    }
+  });
+  return points;
+}
+
+/**
+ * A sculpted keycap, centred on its key with the bottom edge at y = 0.
+ * Attributes: `uv` into the legend texture, `aInfo` = (key slot, height 0–1,
+ * 1 on the rounded top edge).
+ */
+export function keycapGeometry(key: Key, slot: number): THREE.BufferGeometry {
+  const { h, tilt, front, back: rear } = PROFILE[key.y];
+  const space = key.code === 'Space';
+  const hw = key.w / 2 - 0.028;
+  const hd = 0.472;
+  const topW = hw - SIDE_INSET;
+  const topD = hd - (front + rear) / 2;
+  const back = -(front - rear) / 2;
+
+  const surface = (x: number, z: number) => {
+    const across = Math.min(1, Math.abs(x) / topW);
+    const along = Math.min(1, Math.abs(z) / topD);
+    const dish = space ? 0.03 * (1 - along * along) : -DISH * (1 - across * across);
+    return h - z * Math.tan(tilt) + dish;
+  };
+
+  const rings: { points: Point[]; y: (x: number, z: number) => number; height: number; edge: number; inset: number }[] = [];
+
+  // Skirt, very slightly bowed.
+  const SIDE = 7;
+  for (let i = 0; i <= SIDE; i++) {
+    const t = i / SIDE;
+    const inset = t * 0.94 + t * t * 0.06;
+    const points = ring(
+      hw + (topW + FILLET * 0.4 - hw) * inset,
+      hd + (topD + FILLET * 0.4 - hd) * inset,
+      FOOT_CORNER + (TOP_CORNER - FOOT_CORNER) * t,
+    ).map(([x, z]): Point => [x, z + back * inset]);
+    rings.push({ points, y: (x, z) => t * (surface(x, z - back) - FILLET), height: t * 0.9, edge: 0, inset });
+  }
+  // Rounded edge.
+  for (let i = 1; i <= 4; i++) {
+    const a = (i / 4) * (Math.PI / 2);
+    const out = FILLET * 0.4 - FILLET * (1 - Math.cos(a));
+    const points = ring(topW + out, topD + out, TOP_CORNER).map(([x, z]): Point => [x, z + back]);
+    const drop = FILLET * (1 - Math.sin(a));
+    rings.push({ points, y: (x, z) => surface(x, z - back) - drop, height: 0.9 + 0.1 * (i / 4), edge: Math.sin((i / 4) * Math.PI) ** 0.5, inset: 1 });
+  }
+  // Top, shrinking onto the key's centre line.
+  const spine = Math.max(0, topW - topD);
+  const rim = ring(topW - FILLET * 0.6, topD - FILLET * 0.6, TOP_CORNER - 0.01);
+  for (const s of [0.97, 0.86, 0.66, 0.44, 0.22, 0]) {
+    const points = rim.map(([x, z]): Point => {
+      const cx = Math.max(-spine, Math.min(spine, x));
+      return [cx + (x - cx) * s, z * s + back];
+    });
+    rings.push({ points, y: (x, z) => surface(x, z - back), height: 1, edge: 0, inset: 1 });
+  }
+
+  const n = rings[0].points.length;
+  const position: number[] = [];
+  const uv: number[] = [];
+  const info: number[] = [];
+  const cx = key.x + key.w / 2;
+  const cz = key.y + 0.5;
+  for (const r of rings) {
+    const fit = (from: number, to: number) => 1 + (to / from - 1) * r.inset;
+    for (const [x, z] of r.points) {
+      position.push(x, r.y(x, z), z);
+      const u = x * fit(topW, hw - LEGEND_FACE.inset);
+      const v = (z - back * r.inset) * fit(topD, LEGEND_FACE.d) + LEGEND_FACE.back * r.inset;
+      uv.push((cx + u) / BOARD_W, 1 - (cz + v) / BOARD_H);
+      info.push(slot, r.height, r.edge);
+    }
+  }
+  const index: number[] = [];
+  for (let r = 0; r < rings.length - 1; r++) {
+    for (let i = 0; i < n; i++) {
+      const a = r * n + i;
+      const b = r * n + ((i + 1) % n);
+      index.push(a, a + n, b, b, a + n, b + n);
+    }
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(position, 3));
+  g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+  g.setAttribute('aInfo', new THREE.Float32BufferAttribute(info, 3));
+  g.setIndex(index);
+  g.computeVertexNormals();
+  return g;
+}
+
+// ── Case ────────────────────────────────────────────────────────────────────
+
+export const CASE = { x0: -0.42, x1: BOARD_W + 0.42, z0: -0.5, z1: BOARD_H + 0.62, radius: 0.5 };
+
+/** Shapes are drawn with y pointing away from the typist, then laid flat. */
+function outline(grow: number): THREE.Shape {
+  const x0 = CASE.x0 - grow;
+  const x1 = CASE.x1 + grow;
+  const y0 = -CASE.z1 - grow;
+  const y1 = -CASE.z0 + grow;
+  const r = CASE.radius + grow;
+  const s = new THREE.Shape();
+  s.moveTo(x0 + r, y0);
+  s.lineTo(x1 - r, y0);
+  s.absarc(x1 - r, y0 + r, r, -Math.PI / 2, 0, false);
+  s.lineTo(x1, y1 - r);
+  s.absarc(x1 - r, y1 - r, r, 0, Math.PI / 2, false);
+  s.lineTo(x0 + r, y1);
+  s.absarc(x0 + r, y1 - r, r, Math.PI / 2, Math.PI, false);
+  s.lineTo(x0, y0 + r);
+  s.absarc(x0 + r, y0 + r, r, Math.PI, Math.PI * 1.5, false);
+  return s;
+}
+
+/** An opening with its corners rounded off. */
+function hole(points: Point[]): THREE.Path {
+  const at = points.map(([x, z]) => new THREE.Vector2(x, -z));
+  const path = new THREE.Path();
+  at.forEach((corner, i) => {
+    const toward = (other: THREE.Vector2) => other.clone().sub(corner).setLength(WELL_CORNER).add(corner);
+    const from = toward(at[(i + at.length - 1) % at.length]);
+    const to = toward(at[(i + 1) % at.length]);
+    if (i) path.lineTo(from.x, from.y);
+    else path.moveTo(from.x, from.y);
+    path.quadraticCurveTo(corner.x, corner.y, to.x, to.y);
+  });
+  path.closePath();
+  return path;
+}
+
+const WELL_CORNER = 0.07;
+/** How deep the plate under the keys is. */
+export const PLATE_Y = -0.5;
+
+const M = 0.02;
+
+/** The openings the keys sit in: main block with the F row, navigation, arrows. */
+const WELLS: Point[][] = [
+  [
+    [-M, -M],
+    [1 + M, -M],
+    [1 + M, 1 - M],
+    [2 - M, 1 - M],
+    [2 - M, -M],
+    [6 + M, -M],
+    [6 + M, 1 - M],
+    [6.5 - M, 1 - M],
+    [6.5 - M, -M],
+    [10.5 + M, -M],
+    [10.5 + M, 1 - M],
+    [11 - M, 1 - M],
+    [11 - M, -M],
+    [15 + M, -M],
+    [15 + M, 6 + M],
+    [-M, 6 + M],
+  ],
+  [
+    [15.25 - M, -M],
+    [18.25 + M, -M],
+    [18.25 + M, 3 + M],
+    [15.25 - M, 3 + M],
+  ],
+  [
+    [16.25 - M, 4 - M],
+    [17.25 + M, 4 - M],
+    [17.25 + M, 5 - M],
+    [18.25 + M, 5 - M],
+    [18.25 + M, 6 + M],
+    [15.25 - M, 6 + M],
+    [15.25 - M, 5 - M],
+    [16.25 - M, 5 - M],
+  ],
+];
+
+function lay(g: THREE.BufferGeometry, top: number): THREE.BufferGeometry {
+  g.computeBoundingBox();
+  g.translate(0, 0, top - g.boundingBox!.max.z);
+  g.rotateX(-Math.PI / 2);
+  return g;
+}
+
+/**
+ * The edge of the case, from the plate outward: a small step down, a narrow
+ * ledge, a chamfer, then the wall. Every edge is sharp.
+ */
+const LIP = { step: 0.025, ledge: 0.08, out: 0.12, down: 0.11 };
+
+export function caseTopGeometry(): THREE.BufferGeometry {
+  const s = outline(-(LIP.ledge + LIP.out));
+  s.holes.push(...WELLS.map(hole));
+  return lay(
+    new THREE.ExtrudeGeometry(s, { depth: 0.52, bevelEnabled: true, bevelSize: 0.005, bevelThickness: 0.005, bevelOffset: -0.005, bevelSegments: 1, curveSegments: 20 }),
+    0,
+  );
+}
+
+// Measured from a photo of the side. Seen from there the case is a wedge: the
+// keys lean toward you, and the desk is further below them at the back.
+
+/** The desk under the board: `y = DESK.y + DESK.slope * z`, with z from the middle of the board. */
+export const DESK = { y: -1.3, slope: 0.0911 };
+
+/** How far a depth on the board is from the front edge of the case. */
+const fromFront = (z: number) => CASE.z1 - z;
+
+/** The lower edge of the upper shell, below the tops of the wells. It steps down near the back. */
+export function shellEdge(z: number): number {
+  const s = fromFront(z);
+  const straight = (s: number) => {
+    if (s < 4.86) return 0.6 + s * 0.0514;
+    if (s < 5.49) return 0.85 + ((s - 4.86) / 0.63) * 0.315;
+    return 1.165 + (s - 5.49) * 0.058;
+  };
+  // Averaged over a short stretch, which rounds the two corners of the step.
+  let sum = 0;
+  for (let i = -4; i <= 4; i++) sum += straight(s + i * 0.045);
+  return -sum / 9;
+}
+
+const floorAt = (z: number) => -(0.92 + fromFront(z) * 0.0911);
+
+/** The outline of the case, `inset` keys in, with points close enough to follow the step. */
+function plan(inset: number): Point[] {
+  const r = Math.max(0.05, CASE.radius - inset);
+  const x0 = CASE.x0 + inset;
+  const x1 = CASE.x1 - inset;
+  const z0 = CASE.z0 + inset;
+  const z1 = CASE.z1 - inset;
+  const points: Point[] = [];
+  const corner = (cx: number, cz: number, start: number) => {
+    for (let i = 0; i <= 14; i++) {
+      const a = start + (i / 14) * (Math.PI / 2);
+      points.push([cx + Math.cos(a) * r, cz + Math.sin(a) * r]);
+    }
+  };
+  const line = (to: Point, n: number) => {
+    const [x, z] = points[points.length - 1];
+    for (let i = 1; i < n; i++) points.push([x + ((to[0] - x) * i) / n, z + ((to[1] - z) * i) / n]);
+  };
+  corner(x1 - r, z0 + r, -Math.PI / 2);
+  line([x1, z1 - r], 90);
+  corner(x1 - r, z1 - r, 0);
+  line([x0 + r, z1], 40);
+  corner(x0 + r, z1 - r, Math.PI / 2);
+  line([x0, z0 + r], 90);
+  corner(x0 + r, z0 + r, Math.PI);
+  line([x1 - r, z0], 40);
+  return points;
+}
+
+type Level = [inset: number, y: (z: number) => number];
+
+/** Walls through a stack of outlines. Separate stacks meet in a hard edge. */
+function walls(stacks: Level[][]): THREE.BufferGeometry {
+  const position: number[] = [];
+  const index: number[] = [];
+  for (const stack of stacks) {
+    const first = position.length / 3;
+    let n = 0;
+    for (const [inset, y] of stack) {
+      const points = plan(inset);
+      n = points.length;
+      for (const [x, z] of points) position.push(x, y(z), z);
+    }
+    for (let r = 0; r < stack.length - 1; r++) {
+      for (let i = 0; i < n; i++) {
+        const a = first + r * n + i;
+        const b = first + r * n + ((i + 1) % n);
+        index.push(a, b, a + n, b, b + n, a + n);
+      }
+    }
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(position, 3));
+  g.setIndex(index);
+  g.computeVertexNormals();
+  return g;
+}
+
+/** The upper shell, around the plate the wells are cut in. */
+export function caseShellGeometry(): THREE.BufferGeometry {
+  const ledge = () => -LIP.step;
+  const wall = () => -LIP.step - LIP.down;
+  return walls([
+    [
+      [LIP.out + LIP.ledge + 0.02, ledge],
+      [LIP.out, ledge],
+    ],
+    [
+      [LIP.out, ledge],
+      [0, wall],
+    ],
+    [
+      [0, wall],
+      [0, (z) => shellEdge(z) + 0.012],
+      [0.012, shellEdge],
+    ],
+    [
+      [0.012, shellEdge],
+      [0.3, shellEdge],
+    ],
+  ]);
+}
+
+/** How far the base sits in from the shell. */
+const BASE_INSET = 0.1;
+
+/** The base under the shell, tapering at the bottom. */
+export function caseBaseGeometry(): THREE.BufferGeometry {
+  const bevel = (z: number) => floorAt(z) + 0.17;
+  return walls([
+    [
+      [BASE_INSET, (z) => shellEdge(z) + 0.05],
+      [BASE_INSET, (z) => bevel(z) + 0.02],
+      [BASE_INSET + 0.015, (z) => bevel(z) - 0.02],
+      [BASE_INSET + 0.17, (z) => floorAt(z) + 0.02],
+      [BASE_INSET + 0.22, floorAt],
+    ],
+  ]);
+}
+
+/** The light bar in each side: a slot just under the shell, cut off by the step in it. */
+export const BAR = { front: CASE.z1 - 0.51, back: CASE.z1 - 5.3, h: 0.13, gap: 0.015 };
+
+/** `side` is -1 or 1. The texture runs from the back to the front. */
+export function lightBarGeometry(side: number): THREE.BufferGeometry {
+  const x = (side < 0 ? CASE.x0 : CASE.x1) - side * (BASE_INSET - 0.004);
+  // Straight along its length: the step hides the end.
+  const top = (z: number) => -(0.6 + fromFront(z) * 0.0514) - BAR.gap;
+  const p = ([z, down]: Point) => [x, top(z) - down * BAR.h, z];
+  const { front, back } = BAR;
+  const position = [[back, 0], [back, 1], [front, 1], [front, 0]].flatMap((c) => p(c as Point));
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(position, 3));
+  g.setAttribute('uv', new THREE.Float32BufferAttribute([0, 1, 0, 0, 1, 0, 1, 1], 2));
+  g.setIndex(side < 0 ? [0, 1, 2, 0, 2, 3] : [2, 1, 0, 3, 2, 0]);
+  g.computeVertexNormals();
+  return g;
+}
+
+export function badgeGeometry(w: number, h: number): THREE.BufferGeometry {
+  const r = h / 2;
+  const s = new THREE.Shape();
+  s.moveTo(r, 0);
+  s.lineTo(w - r, 0);
+  s.absarc(w - r, r, r, -Math.PI / 2, Math.PI / 2, false);
+  s.lineTo(r, h);
+  s.absarc(r, r, r, Math.PI / 2, Math.PI * 1.5, false);
+  const g = new THREE.ShapeGeometry(s, 16);
+  const p = g.attributes.position;
+  const uv = g.attributes.uv;
+  for (let i = 0; i < p.count; i++) uv.setXY(i, p.getX(i) / w, p.getY(i) / h);
+  g.rotateX(-Math.PI / 2);
+  return g;
+}

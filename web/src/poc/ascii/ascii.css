@@ -1,0 +1,360 @@
+/* One face, one size, one ink. The only other colours on screen are the LEDs. */
+
+.asc {
+  --bg: #0a0d10;
+  --ink: #d3e9f7;
+  --soft: #7f9aac;
+  --faint: #34434e;
+  --cell: 2em;
+  height: 100dvh;
+  min-height: 640px;
+  display: grid;
+  grid-template-rows: auto minmax(260px, 1fr) auto 18.7em;
+  background: var(--bg);
+  color: var(--ink);
+  font-family: var(--font-martian), ui-monospace, monospace;
+  font-stretch: 87.5%;
+  font-size: clamp(13px, 0.86vw, 17px);
+  line-height: var(--cell);
+  font-variant-ligatures: none;
+  overflow: hidden;
+  --focus: var(--ink);
+}
+
+.asc ::selection {
+  background: var(--ink);
+  color: var(--bg);
+}
+
+.asc h1,
+.asc h2,
+.asc p,
+.asc ul,
+.asc dl,
+.asc dd {
+  margin: 0;
+  padding: 0;
+  font-size: inherit;
+  font-weight: 400;
+  list-style: none;
+}
+
+.asc button {
+  font: inherit;
+  color: inherit;
+  background: none;
+  border: 0;
+  padding: 0;
+  white-space: pre;
+}
+
+.asc button:hover:not(:disabled) {
+  background: var(--ink);
+  color: var(--bg);
+}
+
+.asc button:disabled {
+  color: var(--faint);
+}
+
+.asc :focus-visible {
+  outline: 1px solid var(--ink);
+  outline-offset: 1px;
+}
+
+.asc-top {
+  display: flex;
+  align-items: center;
+  gap: 4ch;
+  padding: 14px 32px 0;
+}
+
+.asc-top h1 {
+  font-weight: 700;
+}
+
+.asc-layers button {
+  color: var(--soft);
+}
+
+.asc-layers button[aria-pressed='true'] {
+  color: var(--ink);
+}
+
+.asc-hover {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  color: var(--soft);
+}
+
+.asc-link {
+  white-space: pre;
+}
+
+.asc-board {
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  font-family: var(--font-martian), ui-monospace, monospace;
+  font-stretch: 87.5%;
+  touch-action: none;
+  cursor: grab;
+  user-select: none;
+}
+
+/* ── Prompt ─────────────────────────────────────────────────────────────── */
+
+.asc-prompt {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: baseline;
+  gap: 1.5ch;
+  padding: 6px 32px 14px;
+}
+
+.asc-prompt label,
+.asc-line {
+  font-size: 2.15em;
+  line-height: 1.55;
+  font-weight: 600;
+}
+
+.asc-line {
+  position: relative;
+  min-width: 0;
+}
+
+.asc-line input,
+.asc-ghost {
+  font: inherit;
+  font-stretch: inherit;
+  letter-spacing: inherit;
+  white-space: pre;
+}
+
+.asc .asc-line input {
+  width: 100%;
+  border: 0;
+  padding: 0;
+  outline: none;
+  background: none;
+  color: var(--ink);
+  caret-color: var(--ink);
+  caret-shape: block;
+  position: relative;
+  z-index: 1;
+}
+
+.asc-ghost {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  color: var(--soft);
+  opacity: 0.65;
+  pointer-events: none;
+}
+
+.asc-ghost i {
+  visibility: hidden;
+  font-style: normal;
+}
+
+.asc-prompt p {
+  color: var(--soft);
+  max-width: 60ch;
+  text-align: right;
+}
+
+.asc-prompt p[data-bad] {
+  color: var(--bg);
+  background: var(--ink);
+  padding: 0 1ch;
+}
+
+/* ── Columns ────────────────────────────────────────────────────────────── */
+
+.asc-cols {
+  display: grid;
+  grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr) minmax(0, 1fr);
+  gap: 4ch;
+  padding: 0 32px 18px;
+  min-height: 0;
+}
+
+.asc-cols > section {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+}
+
+.asc .asc-rule {
+  overflow: hidden;
+  white-space: nowrap;
+  color: var(--ink);
+  flex: none;
+}
+
+.asc-rule span {
+  color: var(--faint);
+}
+
+.asc-cols ul,
+.asc-cols dl {
+  overflow-y: auto;
+  scrollbar-width: none;
+}
+
+.asc-cols li[role='option'] {
+  display: flex;
+  gap: 1ch;
+  white-space: pre;
+  cursor: pointer;
+}
+
+.asc-cols li[role='option'] b {
+  font-weight: 700;
+}
+
+.asc-cols li[role='option'] em {
+  font-style: normal;
+}
+
+.asc-cols li[role='option'] span {
+  flex: none;
+  min-width: 26ch;
+}
+
+.asc-cols li small {
+  font-size: inherit;
+  color: var(--soft);
+  overflow: hidden;
+  text-overflow: clip;
+}
+
+.asc-cols li[aria-selected='true'] {
+  background: var(--ink);
+  color: var(--bg);
+}
+
+.asc-cols li[aria-selected='true'] small {
+  color: var(--bg);
+}
+
+.asc-cols dl > div {
+  display: flex;
+}
+
+.asc-cols dt {
+  width: 13ch;
+  flex: none;
+  color: var(--soft);
+}
+
+.asc-bar {
+  white-space: pre;
+}
+
+.asc-remaps {
+  flex: 1;
+}
+
+.asc-remaps li {
+  display: flex;
+  justify-content: space-between;
+  gap: 2ch;
+}
+
+.asc-remaps span {
+  overflow: hidden;
+  white-space: nowrap;
+}
+
+.asc-diff {
+  flex: 1;
+}
+
+.asc-diff li {
+  white-space: pre;
+  overflow: hidden;
+}
+
+.asc-diff li[data-sign='-'] {
+  color: var(--soft);
+  text-decoration: line-through;
+  text-decoration-color: var(--faint);
+}
+
+.asc-none {
+  flex: 1;
+  color: var(--soft);
+}
+
+.asc-acts {
+  display: flex;
+  gap: 2ch;
+  flex: none;
+}
+
+.asc .asc-write:not(:disabled) {
+  background: var(--ink);
+  color: var(--bg);
+}
+
+.asc .asc-write:hover:not(:disabled) {
+  background: #fff;
+}
+
+@media (max-width: 860px) {
+  .asc {
+    height: auto;
+    min-height: 100dvh;
+    grid-template-rows: auto 46vw auto auto;
+    overflow: visible;
+  }
+
+  .asc-top {
+    flex-wrap: wrap;
+    gap: 0 2ch;
+    padding: 12px 16px 0;
+  }
+
+  .asc-hover {
+    display: none;
+  }
+
+  .asc-link {
+    margin-left: auto;
+  }
+
+  .asc-prompt {
+    grid-template-columns: auto minmax(0, 1fr);
+    padding: 8px 16px;
+  }
+
+  .asc-prompt label,
+  .asc-line {
+    font-size: 20px;
+  }
+
+  .asc-prompt p {
+    grid-column: 1 / -1;
+    text-align: left;
+  }
+
+  .asc-cols {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 14px;
+    padding: 0 16px 24px;
+  }
+
+  .asc-cols ul {
+    max-height: 208px;
+  }
+
+  .asc-cols li[role='option'] span {
+    min-width: 18ch;
+  }
+}

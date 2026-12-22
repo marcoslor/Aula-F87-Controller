@@ -1,0 +1,45 @@
+'use client';
+
+import { useEffect, useRef } from 'react';
+import type { StripId } from '@/lib/hid/protocol';
+import { onAnchor } from './anchor';
+import { StripLights } from './LightPanel';
+
+/** The strip's modes in the open space beside it, with a line from the real light to the one in use. */
+export function StripStage({ id }: { id: StripId }) {
+  const box = useRef<HTMLDivElement>(null);
+  const line = useRef<SVGPathElement>(null);
+  const end = useRef<SVGCircleElement>(null);
+
+  useEffect(() => {
+    return onAnchor(([x, y]) => {
+      const card = box.current!;
+      const word = card.querySelector<HTMLElement>('.word[aria-pressed=true]');
+      line.current!.style.visibility = end.current!.style.visibility = word ? '' : 'hidden';
+      if (!word) return;
+      const stage = card.offsetParent!.getBoundingClientRect();
+      const at = word.getBoundingClientRect();
+      const to = at.top + at.height / 2 - stage.top;
+      const right = at.left - stage.left - 8;
+      // Out along the case, then up or down where nothing is, so it never crosses a key.
+      const turn = right - 34;
+      const r = Math.min(12, Math.abs(to - y) / 2);
+      const way = Math.sign(to - y);
+      line.current!.setAttribute('d', `M${x} ${y}H${turn - r}Q${turn} ${y} ${turn} ${y + way * r}V${to - way * r}Q${turn} ${to} ${turn + r} ${to}H${right}`);
+      end.current!.setAttribute('cx', String(x));
+      end.current!.setAttribute('cy', String(y));
+    });
+  }, []);
+
+  return (
+    <>
+      <svg className="leader" aria-hidden>
+        <path ref={line} />
+        <circle ref={end} r="6" />
+      </svg>
+      <div className="strip-stage" ref={box}>
+        <StripLights key={id} id={id} />
+      </div>
+    </>
+  );
+}

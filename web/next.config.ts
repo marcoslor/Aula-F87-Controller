@@ -1,7 +1,8 @@
 import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
-  /* config options here */
+  // Its badge sits on top of the first effect.
+  devIndicators: false,
   reactCompiler: true,
 };
 

@@ -1,55 +1,2729 @@
-@import "tailwindcss";
+@import 'tailwindcss';
 
-:root {
-  --accent: #7c4dff;
+* {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  height: 100%;
+  /* The app keeps this at the room's colour, for where the page is pulled past its end. */
+  background: var(--page, #04141f);
+  overscroll-behavior: none;
 }
 
 body {
-  background: #0a0a0a;
-  color: #eee;
-  font-family: 'Inter', system-ui, -apple-system, sans-serif;
+  margin: 0;
+  font-family: var(--font-archivo), system-ui, sans-serif;
+  font-size: 15px;
+  line-height: 1.4;
+  -webkit-font-smoothing: antialiased;
 }
 
-/* Custom range slider styling */
-input[type="range"] {
-  appearance: none;
-  -webkit-appearance: none;
-  width: 100%;
-  height: 6px;
-  background: #333;
-  border-radius: 3px;
-  outline: none;
+button,
+input {
+  font: inherit;
+  color: inherit;
 }
 
-input[type="range"]::-webkit-slider-thumb {
-  -webkit-appearance: none;
-  width: 16px;
-  height: 16px;
-  border-radius: 50%;
-  background: var(--accent);
+button {
   cursor: pointer;
-  transition: transform 0.15s;
 }
 
-input[type="range"]::-webkit-slider-thumb:hover {
-  transform: scale(1.15);
+button:disabled {
+  cursor: default;
 }
 
-input[type="color"] {
-  padding: 2px;
+:focus-visible {
+  outline: 3px solid var(--ink, currentColor);
+  outline-offset: 3px;
 }
 
-/* Scrollbar styling */
-::-webkit-scrollbar {
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+/* ── Frame ─────────────────────────────────────────────────────────────── */
+
+.app {
+  --panel: calc(130px + max(20vh, 114px));
+  --gutter: 28px;
+  --dark: #0a0d14;
+  --round: 8px;
+  height: 100dvh;
+  /* Every laptop window is taller, so the page itself never scrolls. */
+  min-height: 500px;
+  display: grid;
+  grid-template-rows: minmax(0, 1fr) var(--panel);
+  overflow: hidden;
+  background: var(--field);
+  color: var(--ink);
+  transition: background-color 0.5s cubic-bezier(0.2, 0, 0, 1);
+}
+
+/* The strips' settings stand on the stage, so it takes nearly everything. */
+.app[data-slim] {
+  --panel: 72px;
+}
+
+.stage {
+  position: relative;
+  min-width: 0;
+  min-height: 0;
+}
+
+.board {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  touch-action: none;
+  cursor: grab;
+}
+
+/* Close up, the board runs past the stage, so it fades out under the header and panel. */
+.board[data-close] {
+  mask-image: linear-gradient(transparent 56px, #000 130px calc(100% - 70px), transparent);
+}
+
+.board[data-link] {
+  cursor: pointer;
+}
+
+.board:active {
+  cursor: grabbing;
+}
+
+.key-grid {
+  position: absolute;
+  left: 50%;
+  bottom: 48px;
+  translate: -50% 0;
+  pointer-events: none;
+}
+
+.key-grid button {
+  position: absolute;
+  width: max-content;
+  translate: -50% 0;
+  opacity: 0;
+  padding: 6px 12px;
+  border: 0;
+  border-radius: var(--round);
+  background: var(--ink);
+  color: var(--field);
+  font-weight: 650;
+}
+
+.key-grid button:focus-visible {
+  opacity: 1;
+}
+
+.readout {
+  position: absolute;
+  inset: 0 0 auto;
+  margin: 0;
+  padding-top: 86px;
+  text-align: center;
+  color: var(--ghost);
+  font-size: min(24vh, calc((100vw - 5rem) / (var(--n) * 0.76)));
+  font-weight: 900;
+  font-stretch: 125%;
+  letter-spacing: -0.045em;
+  line-height: 0.86;
+  white-space: nowrap;
+  pointer-events: none;
+  user-select: none;
+}
+
+.readout span {
+  display: inline-block;
+  padding: 0 0.06em 0.1em;
+}
+
+.readout .inked {
+  background-clip: text;
+  color: transparent;
+}
+
+.key-tag {
+  position: absolute;
+  z-index: 1;
+  margin: 0;
+  translate: -50% -100%;
+  padding: 4px 10px;
+  border-radius: 6px;
+  background: var(--ink);
+  color: var(--field);
+  font-weight: 700;
+  white-space: nowrap;
+  pointer-events: none;
+}
+
+/* ── Header ────────────────────────────────────────────────────────────── */
+
+.header {
+  position: absolute;
+  inset: 0 0 auto;
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  gap: 18px;
+  padding: 14px var(--gutter);
+  pointer-events: none;
+}
+
+.header > * {
+  pointer-events: auto;
+}
+
+.tabs {
+  display: flex;
+  grid-column: 2;
+  gap: 2px;
+}
+
+.tabs button {
+  height: 40px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: var(--round);
+  background: none;
+  font-size: 18px;
+  font-weight: 800;
+  font-stretch: 116%;
+}
+
+.tabs button:hover {
+  background: var(--well);
+}
+
+.tabs button[aria-pressed='true'] {
+  background: var(--ink);
+  color: var(--field);
+}
+
+.header-start {
+  display: flex;
+  grid-row: 1;
+  grid-column: 1;
+  gap: 8px;
+  justify-self: start;
+}
+
+.profile .keyboard-button span {
+  max-width: 130px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.keyboard-menu.profile-menu {
+  inset: 62px auto auto var(--gutter);
+}
+
+.keyboard-menu button span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Undo, redo and what they reach. */
+.history {
+  display: flex;
+  border-radius: var(--round);
+  background: var(--well);
+}
+
+.history > button {
+  display: grid;
+  place-items: center;
+  width: 38px;
+  height: 40px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--round);
+  background: none;
+}
+
+.history > button:hover:not(:disabled) {
+  background: color-mix(in oklab, var(--well) 60%, var(--ink));
+}
+
+.history > button:disabled {
+  color: color-mix(in oklab, var(--ink) 38%, var(--well));
+}
+
+.keyboard-menu.history-menu {
+  inset: 62px auto auto var(--gutter);
+  width: 380px;
+  max-height: calc(100dvh - 90px);
+  overflow: auto;
+}
+
+.history-menu h2 {
+  margin: 14px 10px 6px;
+  font-size: 14px;
+  font-weight: 700;
+}
+
+.keyboard-menu.history-menu button {
+  justify-content: space-between;
+  text-align: left;
+}
+
+.history-menu button[data-ahead] {
+  color: color-mix(in oklab, var(--field) 62%, var(--ink));
+}
+
+.history-menu small {
+  flex: none;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.history-saves > div {
+  display: flex;
+}
+
+.keyboard-menu .history-saves button {
+  flex: 1;
+  justify-content: flex-start;
+  height: 50px;
+  min-width: 0;
+}
+
+.keyboard-menu .history-saves .history-keep {
+  flex: none;
+  justify-content: center;
+  width: 44px;
+  padding: 0;
+}
+
+.history-saves small {
+  display: block;
+}
+
+.history-saves canvas {
+  flex: none;
+  width: 86px;
+  padding: 3px;
+  border-radius: 5px;
+  background: var(--dark);
+}
+
+.keyboard-menu .menu-new {
+  height: 44px;
+  margin-bottom: 8px;
+  border: 3px dotted color-mix(in oklab, var(--field) 60%, var(--ink));
+}
+
+.keyboard {
+  display: flex;
+  gap: 8px;
+  justify-self: end;
+}
+
+.links {
+  display: flex;
+  border-radius: var(--round);
+  background: var(--well);
+}
+
+.links a {
+  display: grid;
+  place-items: center;
+  width: 38px;
+  height: 40px;
+  border-radius: var(--round);
+}
+
+.links a:hover {
+  background: color-mix(in oklab, var(--well) 60%, var(--ink));
+}
+
+/* In the menu only where the header has no room for them. */
+.links-named {
+  display: none;
+}
+
+.links-named a {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  height: 40px;
+  padding: 0 10px;
+  border-radius: 8px;
+  font-weight: 700;
+  text-decoration: none;
+}
+
+/* As wide as the colours above, so the names line up. */
+.links-named svg {
+  width: 32px;
+}
+
+.links-named a:hover {
+  background: color-mix(in oklab, currentColor 14%, transparent);
+}
+
+@media (max-width: 1140px) {
+  .links {
+    display: none;
+  }
+
+  .links-named {
+    display: block;
+  }
+}
+
+.keyboard-button,
+.connect {
+  height: 40px;
+  padding: 0 14px;
+  border: 0;
+  border-radius: var(--round);
+  white-space: nowrap;
+}
+
+.keyboard-button {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 0 12px;
+  background: var(--well);
+  font-weight: 700;
+}
+
+.connect {
+  position: relative;
+  overflow: hidden;
+  background: var(--ink);
+  color: var(--field);
+  font-weight: 800;
+  font-stretch: 108%;
+}
+
+.connect:disabled {
+  background: var(--well);
+  color: var(--ink);
+}
+
+.connect[data-busy]::before,
+.save-button[data-busy]::before {
+  content: '';
+  position: absolute;
+  inset: auto 0 0;
+  height: 4px;
+  background: currentColor;
+  transform: scaleX(var(--progress));
+  transform-origin: left;
+}
+
+.caps {
+  flex: none;
+  width: 30px;
+  height: 18px;
+  border-radius: 5px;
+  background: linear-gradient(90deg, var(--a) 33.3%, var(--b) 0 66.6%, var(--c) 0);
+  box-shadow: 0 0 0 1px color-mix(in oklab, currentColor 30%, transparent);
+}
+
+.keyboard-menu {
+  inset: 62px var(--gutter) auto auto;
+  width: 268px;
+  margin: 0;
+  padding: 12px;
+  border: 0;
+  border-radius: 12px;
+  background: var(--ink);
+  color: var(--field);
+}
+
+.keyboard-menu p {
+  margin: 2px 10px 10px;
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.keyboard-menu button {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  height: 40px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: var(--round);
+  background: none;
+  font-weight: 650;
+}
+
+.keyboard-menu button:hover {
+  background: color-mix(in oklab, var(--field) 14%, transparent);
+}
+
+.keyboard-menu button[aria-pressed='true'] {
+  background: var(--field);
+  color: var(--ink);
+}
+
+.keyboard-menu > [role='group'] {
+  margin-bottom: 8px;
+}
+
+.keyboard-menu > button svg {
+  width: 30px;
+}
+
+/* Where the thing it belongs to is. */
+.keyboard-menu.item-menu {
+  position: fixed;
+  inset: auto;
+  width: 246px;
+  padding: 6px;
+  /* On a menu in a dark room, and on a light keyboard, an edge is needed. */
+  box-shadow: 0 0 0 1px color-mix(in oklab, var(--field) 30%, transparent);
+}
+
+.item-menu.keyboard-menu button {
+  justify-content: flex-start;
+  height: 40px;
+  padding: 0 10px;
+  font-weight: 650;
+  text-align: left;
+  white-space: nowrap;
+}
+
+.keyboard-menu.item-menu svg {
+  flex: none;
+  width: 20px;
+}
+
+.keyboard-menu :focus-visible {
+  outline-color: var(--field);
+  outline-offset: -3px;
+}
+
+/* ── Saving ────────────────────────────────────────────────────────────── */
+
+.save-bar {
+  position: absolute;
+  bottom: 8px;
+  left: 50%;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: max-content;
+  max-width: min(720px, calc(100% - 2 * var(--gutter)));
+  padding: 4px;
+  border-radius: 12px;
+  background: var(--ink);
+  color: var(--field);
+  translate: -50%;
+}
+
+.save-bar p {
+  min-width: 0;
+  margin: 0;
+  padding: 6px 0;
+  font-weight: 600;
+  text-wrap: pretty;
+}
+
+.save-bar p:first-child {
+  padding-left: 12px;
+}
+
+.save-bar p:last-child {
+  padding-right: 12px;
+}
+
+.save-bar .save-what {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.save-bar[data-kind='error'] {
+  background: #b3202c;
+  color: #fff;
+}
+
+.save-bar :focus-visible {
+  outline-color: currentColor;
+  outline-offset: -3px;
+}
+
+.icons {
+  display: flex;
+  flex: none;
+}
+
+.icons button {
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  border: 0;
+  border-radius: var(--round);
+  background: none;
+}
+
+.icons button:hover:not(:disabled) {
+  background: color-mix(in oklab, currentColor 14%, transparent);
+}
+
+.icons button:disabled {
+  opacity: 0.35;
+}
+
+.save-link {
+  flex: none;
+  height: 36px;
+  padding: 0 4px;
+  border: 0;
+  background: none;
+  font-weight: 700;
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+
+.save-link:last-child {
+  margin-right: 8px;
+}
+
+.save-button {
+  position: relative;
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 8px;
+  overflow: hidden;
+  height: 36px;
+  padding: 0 16px 0 12px;
+  border: 0;
+  border-radius: var(--round);
+  background: var(--field);
+  color: var(--ink);
+  font-weight: 800;
+  font-stretch: 108%;
+}
+
+.save-bar[data-kind='error'] .save-button {
+  background: #fff;
+  color: #b3202c;
+}
+
+/* ── Panel ─────────────────────────────────────────────────────────────── */
+
+.panel {
+  display: grid;
+  grid-template-rows: 48px minmax(0, 1fr);
+  gap: 16px;
+  min-width: 0;
+  padding: 0 var(--gutter) 20px;
+}
+
+.panel-head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+}
+
+.panel h2 {
+  margin: 0 0 8px;
+  font-size: 15px;
+  font-weight: 800;
+  font-stretch: 110%;
+}
+
+.panel em {
+  flex: none;
+  font-style: normal;
+  font-weight: 600;
+}
+
+.note {
+  margin: 10px 0 0;
+  max-width: 44ch;
+  font-size: 14px;
+  font-weight: 500;
+  text-wrap: pretty;
+}
+
+.scroll {
+  overflow: auto;
+  scrollbar-width: thin;
+  scrollbar-color: color-mix(in oklab, var(--ink) 45%, transparent) transparent;
+}
+
+.pick {
+  display: flex;
+  gap: 2px;
+  min-width: 0;
+}
+
+/* What a panel has open: one container, like the lights'. */
+.panel-head > .pick,
+.panel-head > .tap > .pick {
+  flex: none;
+  gap: 4px;
+  padding: 4px;
+  border-radius: 14px;
+  background: var(--well);
+}
+
+.panel-head > .pick > button,
+.panel-head > .tap .pick button,
+.tab > button[aria-pressed] {
+  height: 40px;
+  border-radius: 10px;
+  font-weight: 700;
+}
+
+.panel-head > .pick > button:not([aria-pressed='true']):hover,
+.panel-head > .tap .pick button:not([aria-pressed='true']):hover,
+.tab:not(.tab-open):hover {
+  background: color-mix(in oklab, var(--well) 76%, var(--ink));
+}
+
+.panel-head > .button {
+  height: 40px;
+}
+
+.pick button,
+.button {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  height: 36px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: var(--round);
+  background: none;
+  font-weight: 650;
+  white-space: nowrap;
+}
+
+.pick button:hover {
+  background: var(--well);
+}
+
+.pick button[aria-pressed='true'] {
+  background: var(--ink);
+  color: var(--field);
+}
+
+
+.button {
+  background: var(--well);
+}
+
+.button:hover:not(:disabled) {
+  background: color-mix(in oklab, var(--well) 78%, var(--ink));
+}
+
+.button-main,
+.button[data-on] {
+  background: var(--ink);
+  color: var(--field);
+}
+
+.button-main:hover:not(:disabled) {
+  background: color-mix(in oklab, var(--ink) 86%, var(--field));
+}
+
+.button-main[data-on] {
+  background: #d3202f;
+  color: #fff;
+}
+
+.button:disabled {
+  background: var(--well);
+  color: color-mix(in oklab, var(--ink) 70%, var(--well));
+}
+
+.buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.field {
+  min-width: 0;
+  height: 36px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: var(--round);
+  background: var(--well);
+  font-weight: 650;
+}
+
+.field::placeholder,
+.search input::placeholder {
+  color: color-mix(in oklab, var(--ink) 80%, var(--well));
+  opacity: 1;
+  font-weight: 550;
+}
+
+/* ── Lights and their switches ─────────────────────────────────────────── */
+
+.lights {
+  display: flex;
+  gap: 4px;
+  padding: 4px;
+  border-radius: 14px;
+  background: var(--well);
+}
+
+.lights > div {
+  display: flex;
+  align-items: center;
+  border-radius: 10px;
+}
+
+.lights > div > button:first-child {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  height: 40px;
+  padding: 0 6px 0 12px;
+  border: 0;
+  border-radius: 10px;
+  background: none;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.lights > div:not([data-open]):hover {
+  background: color-mix(in oklab, var(--well) 76%, var(--ink));
+}
+
+.lights > [data-open] {
+  background: var(--ink);
+  color: var(--field);
+}
+
+.lights > [data-open] :focus-visible {
+  outline-color: var(--field);
+  outline-offset: -4px;
+}
+
+.switch {
+  position: relative;
+  isolation: isolate;
+  width: 48px;
+  height: 40px;
+  padding: 0;
+  border: 0;
+  background: none;
+}
+
+.switch::before,
+.switch::after {
+  content: '';
+  position: absolute;
+  top: 50%;
+  translate: 0 -50%;
+  transition: 0.16s cubic-bezier(0.2, 0, 0, 1);
+  transition-property: left, background-color;
+}
+
+.switch canvas {
+  position: absolute;
+  z-index: -1;
+  top: 50%;
+  left: 2px;
+  width: 40px;
+  height: 26px;
+  border-radius: 13px;
+  translate: 0 -50%;
+  filter: blur(5px);
+  pointer-events: none;
+}
+
+.switch::before {
+  left: 5px;
+  width: 34px;
+  height: 20px;
+  border-radius: 10px;
+  background: color-mix(in oklab, currentColor 34%, transparent);
+}
+
+.switch::after {
+  left: 8px;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: currentColor;
+}
+
+.switch[aria-checked='true']::before {
+  background: currentColor;
+}
+
+.switch[aria-checked='true']::after {
+  left: 22px;
+  background: var(--knob-ink, var(--well));
+}
+
+.lights > [data-open] .switch {
+  --knob-ink: var(--ink);
+}
+
+/* ── Letters made of light ─────────────────────────────────────────────── */
+
+.words {
+  display: flex;
+  flex-wrap: wrap;
+  align-content: flex-start;
+  gap: 4px 2px;
+  min-width: 0;
+  margin: -4px 0 0 -10px;
+}
+
+/* A small picture of the light, multiplied by white letters on black and added to the room. */
+.word {
+  position: relative;
+  isolation: isolate;
+  padding: 0;
+  border: 0;
+  background: #000;
+  mix-blend-mode: screen;
+}
+
+.word canvas {
+  position: absolute;
+  inset: 2px;
+  width: calc(100% - 4px);
+  height: calc(100% - 4px);
+}
+
+.word span {
+  position: relative;
+  display: block;
+  padding: 0.12em 0.3em 0.16em;
+  background: #000;
+  color: #fff;
+  font-size: clamp(24px, 2.55vw, 42px);
+  font-weight: 900;
+  font-stretch: 112%;
+  letter-spacing: -0.03em;
+  line-height: 1;
+  white-space: nowrap;
+  mix-blend-mode: multiply;
+}
+
+.word:hover {
+  border-radius: 10px;
+  box-shadow: inset 0 0 0 2px #7d93a4;
+}
+
+.word[aria-pressed='true'] {
+  border-radius: 10px;
+  background: var(--ink);
+  mix-blend-mode: normal;
+}
+
+.word[aria-pressed='true'] canvas {
+  display: none;
+}
+
+.word[aria-pressed='true'] span {
+  background: none;
+  color: var(--field);
+  mix-blend-mode: normal;
+}
+
+/*
+ * A strip's modes, standing in the open space beside it. Centred without a
+ * transform, which would keep the letters from blending with the board.
+ */
+.strip-stage {
+  position: absolute;
+  inset: 64px var(--gutter) 40px auto;
+  display: flex;
+  align-items: center;
+  width: min(400px, 29%);
+  pointer-events: none;
+}
+
+.strip-stage > * {
+  flex: 1;
+  min-width: 0;
+  pointer-events: auto;
+}
+
+.strip-stage .words {
+  flex-direction: column;
+  align-items: flex-start;
+}
+
+.strip-stage .word span {
+  font-size: min(4.6vw, 8.4vh, 72px);
+  font-stretch: 120%;
+}
+
+.strip-stage .tune {
+  height: 190px;
+  margin-top: 22px;
+}
+
+.strip-stage .inks {
+  flex: none;
+  height: 66px;
+}
+
+.leader {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+
+.leader path {
+  fill: none;
+  stroke: var(--ink);
+  stroke-width: 2.5;
+  stroke-linejoin: round;
+}
+
+.leader circle {
+  fill: var(--field);
+  stroke: var(--ink);
+  stroke-width: 2.5;
+}
+
+/* ── Light ─────────────────────────────────────────────────────────────── */
+
+.light {
+  display: grid;
+  grid-template-columns: 150px minmax(0, 1fr) minmax(0, 440px);
+  grid-template-rows: minmax(0, 1fr);
+  gap: 24px;
+  min-height: 0;
+}
+
+/* Effects or paint: which tiles are out. */
+.shelves {
+  display: grid;
+  align-self: start;
+  gap: 4px;
+  padding: 4px;
+  border-radius: 14px;
+  background: var(--well);
+}
+
+.shelves button {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  height: 48px;
+  padding: 0 10px 0 12px;
+  border: 0;
+  border-radius: 10px;
+  background: none;
+  font-weight: 700;
+}
+
+.shelves button:hover {
+  background: color-mix(in oklab, var(--well) 76%, var(--ink));
+}
+
+.shelves button[aria-pressed='true'] {
+  background: var(--ink);
+  color: var(--field);
+}
+
+.shelves i {
+  position: relative;
+  flex: 0 1 48px;
+  height: 22px;
+}
+
+.shelves canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  border-radius: 11px;
+}
+
+/* The same light again behind it, thrown past its edges. */
+.shelves [data-lit] canvas:first-child {
+  inset: -3px;
+  width: calc(100% + 6px);
+  height: calc(100% + 6px);
+  border-radius: 14px;
+  filter: blur(6px);
+}
+
+/* Pictures alone, edge to edge. A ring marks one, so nothing covers its colours. */
+.swatches {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(max(92px, 6.4vw), 1fr));
+  /* So the last row in view is cut off, and there's plainly more. */
+  grid-auto-rows: clamp(42px, 2.95vw, 60px);
+  align-content: start;
+  gap: 8px;
+  min-width: 0;
+  min-height: 0;
+  margin: -5px;
+  padding: 5px;
+}
+
+.tile[data-bare] {
+  position: relative;
+  overflow: hidden;
+  padding: 0;
+  background: none;
+}
+
+.tile[data-bare] canvas {
+  height: 100%;
+  padding: 0;
+  background: #000;
+  object-fit: contain;
+}
+
+.swatches .tile:hover {
+  box-shadow: 0 0 0 2px color-mix(in oklab, var(--ink) 60%, var(--field));
+}
+
+.swatches .tile[data-on],
+.swatches .tile[aria-pressed='true'] {
+  box-shadow:
+    0 0 0 2px var(--field),
+    0 0 0 5px var(--ink);
+}
+
+.swatches .tile:focus-visible {
+  outline-offset: 5px;
+}
+
+.swatches .more,
+.swatches .more:hover {
+  right: 4px;
+  bottom: 4px;
+  width: 26px;
+  height: 18px;
+  background: #000c;
+  color: #fff;
+}
+
+/* Out of the picture's way until it's wanted. Touch has no pointing, so there it stays. */
+@media (hover: hover) {
+  .swatches .owned:not(:hover, :focus-within) .more:not(:has(+ :popover-open)) {
+    opacity: 0;
+  }
+}
+
+.swatches .name-field {
+  position: absolute;
+  inset: auto 4px 4px;
+  width: auto;
+}
+
+/*
+ * Whole keyboards, big enough to see which lights they have. Everything shares
+ * one column width, so people's own line up with the ready-made.
+ */
+.scenes,
+.tiles-wide {
+  --cols: 8;
+}
+
+.scenes {
+  --gap: 8px;
+  --between: 32px;
+  --col: calc((100% - (var(--cols) - 2) * var(--gap) - var(--between)) / var(--cols));
+  display: grid;
+  grid-template-columns: calc(var(--own) * var(--col) + (var(--own) - 1) * var(--gap)) minmax(0, 1fr);
+  gap: var(--between);
+  min-height: 0;
+}
+
+.scenes section {
+  display: grid;
+  grid-template-rows: 20px minmax(0, 1fr);
+  gap: 8px;
+  min-width: 0;
+  min-height: 0;
+}
+
+.scenes section:first-child {
+  --cols: var(--own);
+}
+
+.scenes section:last-child {
+  --cols: calc(8 - var(--own));
+}
+
+.section-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-width: 0;
+}
+
+.section-head h2 {
+  margin: 0;
+}
+
+.section-head .save-link {
+  flex: 0 1 auto;
+  overflow: hidden;
+  height: 24px;
+  min-width: 0;
+  padding: 0;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.tiles-big {
+  display: grid;
+  grid-template-columns: repeat(var(--cols), minmax(0, 1fr));
+  grid-auto-rows: max-content;
+  align-content: start;
+  gap: 8px;
+  min-width: 0;
+  min-height: 0;
+  margin: -4px;
+  padding: 4px;
+}
+
+.tiles-big .tile canvas {
+  flex: none;
+  height: auto;
+  padding: 3px 0 0;
+}
+
+.tiles-big .tile-new {
+  flex-direction: column;
+  min-height: 72px;
+}
+
+/* One sentence, large, where there would otherwise be nothing. */
+.lead {
+  align-self: center;
+  max-width: 34ch;
+  margin: 0;
+  font-size: 19px;
+  font-weight: 600;
+  line-height: 1.35;
+  text-wrap: balance;
+}
+
+.tiles-wide .lead {
+  grid-column: span 4;
+  margin-left: 16px;
+}
+
+.tile-new {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-width: 0;
+  padding: 0 8px;
+  border: 3px dotted color-mix(in oklab, var(--ink) 60%, var(--field));
+  border-radius: var(--round);
+  background: none;
+  font-weight: 700;
+  line-height: 1.2;
+}
+
+.tile-new svg {
+  flex: none;
+}
+
+.tile-new:hover {
+  border-color: var(--ink);
+  background: var(--well);
+}
+
+/* What a light looks like, over its name. */
+.tile {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  padding: 3px;
+  border: 0;
+  border-radius: 10px;
+  background: var(--well);
+  text-align: left;
+}
+
+.tile canvas {
+  flex: 1;
+  width: 100%;
+  height: 0;
+  min-height: 0;
+  padding: 3px;
+  object-fit: contain;
+}
+
+.tile > span {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  height: 24px;
+  padding: 0 6px;
+}
+
+.tile b {
+  overflow: hidden;
+  font-size: 14px;
+  font-weight: 700;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.tile small {
+  flex: none;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+/* ── What people made ──────────────────────────────────────────────────── */
+
+.owned {
+  position: relative;
+  display: grid;
+  min-width: 0;
+  min-height: 0;
+}
+
+.tiles-big :focus-visible {
+  outline-offset: 1px;
+}
+
+.owned .tile > span {
+  padding-right: 32px;
+}
+
+.more {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 28px;
+  padding: 0;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+}
+
+.tile + .more {
+  position: absolute;
+  right: 2px;
+  bottom: 1px;
+}
+
+.tile[aria-pressed='true'] + .more,
+.tab-open {
+  color: var(--field);
+}
+
+.more:hover,
+.more:has(+ :popover-open) {
+  background: color-mix(in oklab, currentColor 22%, transparent);
+}
+
+.tile[aria-pressed='true'] + .more:focus-visible,
+.tab-open :focus-visible {
+  outline-color: var(--field);
+  outline-offset: -3px;
+}
+
+.name-field {
+  width: 100%;
+  min-width: 0;
+  height: 24px;
+  padding: 0 5px;
+  border: 0;
+  border-radius: 5px;
+  outline: 0;
+  background: var(--field);
+  box-shadow: inset 0 0 0 2px var(--ink);
+  color: var(--ink);
+  font-size: 14px;
+  font-weight: 700;
+}
+
+.tile[data-on] .name-field {
+  box-shadow: none;
+}
+
+.tab {
+  display: flex;
+  flex: none;
+  align-items: center;
+  border-radius: 10px;
+}
+
+.tab > button[aria-pressed] {
+  max-width: 220px;
+  overflow: hidden;
+}
+
+.tab-open {
+  background: var(--ink);
+}
+
+.tab-open > button[aria-pressed='true'] {
+  padding-right: 4px;
+}
+
+.own-tabs .tab > .more {
+  padding: 0;
+  width: 32px;
+  height: 32px;
+  margin-right: 4px;
+}
+
+/* Only the open one has room for a menu. The others have it on a right click. */
+.tab:not(.tab-open) > .more {
+  display: none;
+}
+
+.tab .name-field {
+  field-sizing: content;
+  width: auto;
+  min-width: 90px;
+  max-width: 260px;
+  height: 32px;
+  margin: 4px;
+  font-size: 15px;
+}
+
+.removed {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+  margin-left: auto;
+}
+
+.removed p {
+  overflow: hidden;
+  margin: 0;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.removed + .offer {
+  margin-left: 0;
+}
+
+/* Beside the keyboard, on both sides. */
+.paint-tools > div {
+  position: absolute;
+  top: calc(50% + 16px);
+  display: grid;
+  gap: 2px;
+  padding: 4px;
+  border-radius: 12px;
+  background: color-mix(in oklab, var(--well) 80%, var(--field));
+  translate: 0 -50%;
+}
+
+.paint-tools > div:first-child {
+  left: calc(var(--gutter) - 8px);
+}
+
+.paint-tools > div:last-child {
+  right: calc(var(--gutter) - 8px);
+}
+
+.paint-tools button {
+  display: grid;
+  place-items: center;
+  height: 34px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: var(--round);
+  background: none;
+  font-size: 14px;
+  font-weight: 650;
+}
+
+.brush-size {
+  display: grid;
+  justify-items: center;
+  gap: 0;
+  margin-top: 4px;
+  padding-top: 6px;
+  border-top: 2px solid color-mix(in oklab, var(--ink) 22%, transparent);
+}
+
+.brush-size i {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+}
+
+.brush-size i::before {
+  content: '';
+  width: calc(7px + var(--size) * 7px);
+  height: calc(7px + var(--size) * 7px);
+  border-radius: 50%;
+  background: currentColor;
+}
+
+.paint-tools .brush-size button:disabled {
+  background: none;
+  color: color-mix(in oklab, var(--ink) 36%, transparent);
+}
+
+.paint-tools > div:first-child .brush-size button {
+  height: 32px;
+}
+
+.paint-tools > div:first-child button {
+  width: 44px;
+  height: 44px;
+  padding: 0;
+}
+
+.paint-tools button:hover {
+  background: color-mix(in oklab, var(--well) 60%, var(--ink));
+}
+
+.paint-tools button[aria-pressed='true'] {
+  background: var(--ink);
+  color: var(--field);
+}
+
+.tile:hover {
+  background: color-mix(in oklab, var(--well) 74%, var(--ink));
+}
+
+.tile[data-on],
+.tile[aria-pressed='true'] {
+  background: var(--ink);
+  color: var(--field);
+}
+
+.tune {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 14px;
+  min-width: 0;
+  min-height: 0;
+}
+
+.tune > .level {
+  width: 100%;
+}
+
+.tune > .spectrum {
+  flex: 1;
+  width: 100%;
+  min-height: 0;
+}
+
+.levels {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 28px;
+  width: 100%;
+}
+
+.level {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 2px 8px;
+  font-weight: 600;
+}
+
+.level strong {
+  font-weight: 800;
+}
+
+.level[data-big] {
+  grid-template-columns: 1fr;
+  gap: 6px;
+}
+
+.level[data-big] strong {
+  margin-bottom: 8px;
+  font-size: 44px;
+  font-weight: 900;
+  font-stretch: 122%;
+  letter-spacing: -0.02em;
+  line-height: 1.05;
+}
+
+.level[data-big] > span:first-child {
+  font-weight: 800;
+  font-stretch: 110%;
+}
+
+.level-track {
+  --knob: 22px;
+  position: relative;
+  grid-column: 1 / -1;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  height: var(--knob);
+  padding: 0 calc(var(--knob) / 2 - 3px);
+}
+
+.level-track::before,
+.level-track::after {
+  content: '';
+  position: absolute;
+  left: 0;
+  width: 100%;
+  height: 10px;
+  border-radius: 5px;
+  background: var(--well);
+}
+
+.level-track::after {
+  width: calc(var(--knob) / 2 + (100% - var(--knob)) * var(--at));
+  background: var(--ink);
+}
+
+.level-track i {
+  z-index: 1;
   width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--ink);
 }
-::-webkit-scrollbar-track {
+
+.level-track i[data-past] {
+  background: var(--field);
+}
+
+.level input {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  appearance: none;
+  background: none;
+  cursor: pointer;
+}
+
+.level input::-webkit-slider-thumb {
+  appearance: none;
+  width: var(--knob);
+  height: var(--knob);
+  border: 4px solid var(--field);
+  border-radius: 50%;
+  background: var(--ink);
+  box-shadow: 0 0 0 3px var(--ink);
+  scale: 0.76;
+}
+
+.level input:focus-visible {
+  outline-offset: 4px;
+  border-radius: var(--round);
+}
+
+.every {
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: conic-gradient(#f22, #fe0, #2f4, #0df, #34f, #f3c, #f22);
+}
+
+/* Fixed colours, with the chosen one underlined. */
+.inks {
+  display: flex;
+  flex: 1;
+  gap: 6px;
+  width: 100%;
+  min-height: 0;
+}
+
+.inks button {
+  position: relative;
+  flex: 1;
+  height: calc(100% - 22px);
+  border: 0;
+  border-radius: var(--round);
+}
+
+.inks button[aria-pressed='true']::after {
+  content: '';
+  position: absolute;
+  inset: calc(100% + 8px) 0 auto;
+  height: 10px;
+  border-radius: 4px;
+  background: var(--ink);
+}
+
+/* ── Spectrum ──────────────────────────────────────────────────────────── */
+
+.spectrum {
+  display: grid;
+  grid-template-rows: minmax(0, 1fr) 36px;
+  gap: 10px;
+  min-width: 0;
+}
+
+.spectrum-field {
+  --edge: 16px;
+  --sixth: calc((100% - 2 * var(--edge)) / 6);
+  position: relative;
+  min-height: 56px;
+  border-radius: var(--round);
+  background:
+    linear-gradient(to bottom, transparent var(--edge), #fff calc(100% - var(--edge))),
+    linear-gradient(
+      to right,
+      #f00 var(--edge),
+      #ff0 calc(var(--edge) + var(--sixth)),
+      #0f0 calc(var(--edge) + 2 * var(--sixth)),
+      #0ff calc(var(--edge) + 3 * var(--sixth)),
+      #00f calc(var(--edge) + 4 * var(--sixth)),
+      #f0f calc(var(--edge) + 5 * var(--sixth)),
+      #f00 calc(100% - var(--edge))
+    );
+  cursor: crosshair;
+  touch-action: none;
+}
+
+.spectrum-inside {
+  position: absolute;
+  inset: var(--edge);
+}
+
+.spectrum svg {
+  position: absolute;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+
+.spectrum line {
+  stroke: var(--dark);
+  stroke-width: 3;
+}
+
+.pin,
+.spot {
+  position: absolute;
+  left: calc(var(--x) * 100%);
+  top: calc(var(--y) * 100%);
+  translate: -50% -50%;
+  border-radius: 50%;
+}
+
+.spot {
+  width: 12px;
+  height: 12px;
+  border: 2px solid var(--dark);
+  pointer-events: none;
+}
+
+.pin {
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  border: 2px solid var(--dark);
+  color: var(--dark);
+  font-size: 13px;
+  font-weight: 850;
+  line-height: 1;
+  cursor: grab;
+}
+
+.pin[aria-pressed='true'] {
+  z-index: 1;
+  width: 32px;
+  height: 32px;
+  border-width: 5px;
+  box-shadow: inset 0 0 0 2px #fff;
+}
+
+.pin:focus-visible {
+  outline-color: var(--dark);
+  outline-offset: 2px;
+}
+
+.spectrum-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.hex {
+  width: 104px;
+  font-variant-numeric: tabular-nums;
+}
+
+.shade {
+  flex: 1;
+  min-width: 0;
+  height: 36px;
+  margin: 0;
+  appearance: none;
+  border-radius: var(--round);
+  background: linear-gradient(to right, #000, var(--full));
+}
+
+.shade::-webkit-slider-thumb {
+  appearance: none;
+  width: 14px;
+  height: 36px;
+  border: 4px solid #fff;
+  border-radius: 6px;
   background: transparent;
+  box-shadow: inset 0 0 0 2px var(--dark);
 }
-::-webkit-scrollbar-thumb {
-  background: #333;
-  border-radius: 3px;
+
+/* ── Colour match ──────────────────────────────────────────────────────── */
+
+.colours {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.3fr);
+  gap: 44px;
+  min-height: 0;
 }
-::-webkit-scrollbar-thumb:hover {
-  background: #555;
+
+.colours .pick {
+  flex-wrap: wrap;
+}
+
+/* A screen with one thing to do says so. */
+.welcome {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 20px;
+}
+
+.panel .welcome h2 {
+  max-width: 22ch;
+  margin: 0;
+  font-size: clamp(26px, 2.6vw, 40px);
+  font-weight: 900;
+  font-stretch: 120%;
+  letter-spacing: -0.02em;
+  line-height: 1.06;
+  text-wrap: balance;
+}
+
+.welcome .button {
+  height: 44px;
+  padding: 0 16px;
+}
+
+.dot {
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  box-shadow: 0 0 0 2px var(--dark);
+}
+
+.offer {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-left: auto;
+}
+
+.offer p {
+  margin: 0;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.offer-close {
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  margin-left: -6px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--round);
+  background: none;
+}
+
+.offer-close:hover {
+  background: var(--well);
+}
+
+.match {
+  display: grid;
+  grid-template-columns: minmax(0, 340px) minmax(0, 1fr);
+  gap: 36px;
+  min-height: 0;
+}
+
+.match-side {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 14px;
+  min-width: 0;
+}
+
+.match-side h2 {
+  font-size: 19px;
+  text-wrap: balance;
+}
+
+.match-side p {
+  margin: 0 0 8px;
+  font-weight: 500;
+  text-wrap: pretty;
+}
+
+/* Black around them, so nothing else sways the eye. */
+.patches {
+  display: grid;
+  gap: 10px;
+  min-height: 0;
+  padding: 14px;
+  border-radius: var(--round);
+  background: #000;
+}
+
+.patches > div {
+  display: flex;
+  gap: 10px;
+  min-height: 0;
+}
+
+.patches i,
+.patches button {
+  flex: 1;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 6px;
+}
+
+.patches button:hover,
+.patches button:focus-visible {
+  outline: 3px solid #fff;
+  outline-offset: 2px;
+}
+
+/* ── Keys ──────────────────────────────────────────────────────────────── */
+
+.tap {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.search {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 260px;
+  height: 36px;
+  margin-left: auto;
+  padding: 0 12px;
+  border-radius: var(--round);
+  background: var(--well);
+}
+
+.search:focus-within {
+  outline: 3px solid var(--ink);
+}
+
+.search input {
+  flex: 1;
+  min-width: 0;
+  border: 0;
+  outline: 0;
+  background: none;
+  font-weight: 650;
+}
+
+.search input::-webkit-search-cancel-button {
+  display: none;
+}
+
+.keys {
+  display: grid;
+  grid-template-columns: 340px minmax(0, 1fr);
+  gap: 32px;
+  min-height: 0;
+}
+
+.assign {
+  min-height: 0;
+}
+
+.assign-now {
+  display: grid;
+  gap: 4px;
+  margin: 0 0 18px;
+}
+
+.assign-now strong {
+  font-size: 44px;
+  font-weight: 900;
+  font-stretch: 122%;
+  letter-spacing: -0.02em;
+  line-height: 1;
+}
+
+.assign-now span {
+  font-size: 19px;
+  font-weight: 600;
+}
+
+.catalogue {
+  display: grid;
+  grid-template-rows: 36px minmax(0, 1fr);
+  gap: 10px;
+  min-width: 0;
+  min-height: 0;
+}
+
+.chips {
+  display: flex;
+  gap: 2px;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.chips button {
+  flex: none;
+  height: 36px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: var(--round);
+  background: none;
+  font-weight: 650;
+}
+
+.chips button:hover {
+  background: var(--well);
+}
+
+.chips button[aria-pressed='true'] {
+  background: var(--ink);
+  color: var(--field);
+}
+
+.action-group {
+  display: grid;
+  grid-template-columns: 92px minmax(0, 1fr);
+}
+
+.action-group + .action-group {
+  margin-top: 12px;
+}
+
+.action-group h2 {
+  margin: 0;
+  padding: 6px 12px 0 0;
+  line-height: 20px;
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.actions button {
+  min-width: 34px;
+  height: 32px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 6px;
+  background: var(--well);
+  font-weight: 600;
+}
+
+.actions button:hover:not(:disabled, [aria-pressed='true']) {
+  background: color-mix(in oklab, var(--well) 74%, var(--ink));
+}
+
+.actions button[aria-pressed='true'] {
+  background: var(--ink);
+  color: var(--field);
+}
+
+.catalogue[data-off] .actions button {
+  color: color-mix(in oklab, var(--ink) 72%, var(--well));
+}
+
+/* ── Macros ────────────────────────────────────────────────────────────── */
+
+.gauge {
+  margin: 0 0 0 auto;
+  font-weight: 600;
+}
+
+.macro {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 372px;
+  gap: 36px;
+  min-height: 0;
+}
+
+.macro-edit {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+  min-height: 0;
+}
+
+.macro-bar {
+  display: flex;
+  align-items: center;
+  gap: 8px 12px;
+}
+
+.macro-bar .button {
+  flex: none;
+}
+
+.macro-bar form {
+  display: flex;
+  flex: 1 1 120px;
+  gap: 4px;
+  min-width: 0;
+}
+
+.macro-bar form .field {
+  flex: 1;
+}
+
+.macro-empty {
+  flex: 1;
+  margin: 0;
+  align-content: center;
+  font-size: 40px;
+  font-weight: 900;
+  font-stretch: 122%;
+  letter-spacing: -0.02em;
+}
+
+/* Time runs to the right. */
+.track {
+  flex: 1;
+  min-height: 48px;
+  align-content: safe center;
+}
+
+.track > div {
+  position: relative;
+}
+
+.track button {
+  position: absolute;
+  height: 40px;
+  padding: 0 4px;
+  border: 0;
+  border-radius: var(--round);
+  background: var(--ink);
+  color: var(--field);
+  font-weight: 800;
+  white-space: nowrap;
+}
+
+.track button:hover {
+  background: color-mix(in oklab, var(--ink) 80%, var(--field));
+}
+
+.track button:focus-visible {
+  outline-color: var(--field);
+  outline-offset: -4px;
+}
+
+.track button[aria-pressed='true'] {
+  background: var(--field);
+  box-shadow: inset 0 0 0 3px var(--ink);
+  color: var(--ink);
+}
+
+.waits,
+.waits label,
+.repeat,
+.repeat label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-weight: 600;
+}
+
+.waits {
+  gap: 18px;
+  height: 36px;
+}
+
+.waits strong {
+  font-size: 19px;
+  font-weight: 850;
+}
+
+.waits label,
+.waits span {
+  white-space: nowrap;
+}
+
+.waits .field {
+  width: 76px;
+}
+
+.trigger {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+  margin-left: -12px;
+  padding-left: 12px;
+}
+
+.trigger h2 {
+  margin: 0;
+}
+
+.trigger > h2 {
+  margin-top: 6px;
+}
+
+.places {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 6px;
+  min-height: 28px;
+}
+
+.places h2 {
+  margin-right: 6px;
+}
+
+.put {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 10px;
+}
+
+.chip {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 28px;
+  padding: 0 8px 0 10px;
+  border: 0;
+  border-radius: var(--round);
+  background: var(--ink);
+  color: var(--field);
+  font-weight: 750;
+}
+
+.chip:hover {
+  background: color-mix(in oklab, var(--ink) 82%, var(--field));
+}
+
+.repeat {
+  gap: 10px;
+}
+
+.repeat .field {
+  width: 52px;
+}
+
+/* ── Board ─────────────────────────────────────────────────────────────── */
+
+.settings {
+  display: grid;
+  grid-template-columns: 1.4fr 1fr 1fr;
+  gap: 56px;
+}
+
+.log {
+  min-height: 0;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.log li {
+  display: grid;
+  grid-template-columns: 220px minmax(0, 1fr);
+  gap: 16px;
+  padding: 3px 0;
+}
+
+.log li span {
+  font-weight: 650;
+}
+
+.log b {
+  display: inline-block;
+  width: 20px;
+}
+
+.log code {
+  font: 500 13px / 21px ui-monospace, 'SF Mono', Menlo, monospace;
+  overflow-wrap: anywhere;
+}
+
+.log .log-note {
+  display: block;
+  font-weight: 700;
+}
+
+/* ── Smaller screens ───────────────────────────────────────────────────── */
+
+@media (max-width: 1280px) {
+  .light {
+    grid-template-columns: 116px minmax(0, 1fr) minmax(0, 340px);
+    gap: 16px;
+  }
+
+  .shelves i {
+    flex-basis: 22px;
+    flex-shrink: 0;
+  }
+
+  .swatches {
+    grid-template-columns: repeat(auto-fill, minmax(72px, 1fr));
+    grid-auto-rows: 32px;
+  }
+
+  .keys {
+    grid-template-columns: 320px minmax(0, 1fr);
+    gap: 24px;
+  }
+
+  .assign-now strong {
+    font-size: 36px;
+  }
+
+  .assign .button {
+    padding: 0 9px;
+  }
+
+  /* More groups than fit, so the row fades out rather than stop mid-word. */
+  .chips {
+    padding-right: 32px;
+    mask-image: linear-gradient(90deg, #000 calc(100% - 40px), transparent);
+  }
+
+  .macro {
+    grid-template-columns: minmax(0, 1fr) 356px;
+    gap: 20px;
+  }
+
+  .waits {
+    gap: 12px;
+  }
+
+  .trigger .pick button {
+    padding: 0 8px;
+  }
+}
+
+/* A browser window on a small laptop. The keyboard gets whatever can be spared. */
+@media (max-height: 700px) and (min-width: 861px) {
+  .panel {
+    gap: 12px;
+    padding-bottom: 14px;
+  }
+
+  .readout {
+    padding-top: 60px;
+  }
+
+  .save-bar {
+    bottom: 5px;
+    padding: 3px;
+  }
+
+  .assign-now {
+    margin-bottom: 12px;
+  }
+
+  .macro-edit {
+    gap: 6px;
+  }
+
+  .tiles-big .tile b {
+    font-size: 13px;
+    font-stretch: 92%;
+  }
+
+  .tiles-big .tile > span {
+    padding-left: 4px;
+  }
+
+  .tiles-big .more {
+    width: 26px;
+  }
+
+  .tiles-big .owned .tile > span {
+    padding-right: 26px;
+  }
+
+  .paint-tools > div {
+    top: calc(50% + 28px);
+    gap: 1px;
+    padding: 3px;
+  }
+
+  .paint-tools button {
+    height: 28px;
+  }
+
+  .paint-tools > div:first-child button {
+    width: 36px;
+    height: 33px;
+  }
+
+  .paint-tools > div:first-child .brush-size button {
+    height: 24px;
+  }
+
+  .brush-size i {
+    height: 22px;
+    scale: 0.75;
+  }
+
+  .strip-stage {
+    inset: 66px var(--gutter) 52px auto;
+  }
+
+  .strip-stage .word span {
+    font-size: min(4.6vw, 6.4vh);
+  }
+
+  .strip-stage .tune {
+    height: 116px;
+    margin-top: 14px;
+  }
+
+  .strip-stage .inks {
+    height: 52px;
+  }
+}
+
+@media (max-width: 860px) {
+  .app {
+    --gutter: 16px;
+    height: auto;
+    min-height: 100dvh;
+    display: block;
+    overflow: visible;
+  }
+
+  .stage {
+    position: sticky;
+    top: 0;
+    z-index: 4;
+    height: 296px;
+    background: var(--field);
+    transition: background-color 0.5s;
+  }
+
+  .readout {
+    display: none;
+  }
+
+  .header {
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 6px;
+    padding: 10px var(--gutter);
+  }
+
+  .keyboard {
+    grid-row: 1;
+    grid-column: 1;
+    justify-self: start;
+  }
+
+  .header-start {
+    grid-column: 2;
+    gap: 4px;
+  }
+
+  .keyboard-button svg {
+    display: none;
+  }
+
+  .header .keyboard-button {
+    gap: 8px;
+    padding: 0 10px;
+  }
+
+  .profile .keyboard-button span {
+    max-width: 56px;
+  }
+
+  .history > button {
+    width: 34px;
+  }
+
+  .tabs {
+    grid-column: 1 / -1;
+    justify-content: space-between;
+    margin: 0 -10px;
+  }
+
+  .tabs button {
+    padding: 0 10px;
+    font-size: 16px;
+    font-stretch: 104%;
+  }
+
+  .keyboard-menu {
+    inset: 56px auto auto var(--gutter);
+  }
+
+  .keyboard-menu.profile-menu,
+  .keyboard-menu.history-menu {
+    inset: 56px var(--gutter) auto auto;
+  }
+
+  /* Icon and switch over the name, so all three fit. */
+  .lights {
+    flex: 1 1 100%;
+    margin: 0;
+  }
+
+  .lights > div {
+    position: relative;
+    flex: 1;
+  }
+
+  .lights > div > button:first-child {
+    flex: 1;
+    flex-wrap: wrap;
+    gap: 2px;
+    height: 62px;
+    padding: 8px;
+    font-size: 14px;
+    text-align: left;
+  }
+
+  .lights svg {
+    margin-right: 40px;
+  }
+
+  .switch {
+    position: absolute;
+    top: 0;
+    right: 0;
+    height: 38px;
+  }
+
+  .paint-tools .brush-size {
+    display: flex;
+    align-items: center;
+    margin: 0 0 0 auto;
+    padding: 0;
+    border: 0;
+  }
+
+  .word span {
+    font-size: 27px;
+  }
+
+  .strip-lights .word span {
+    font-size: 38px;
+  }
+
+  .strip-lights .tune {
+    margin-top: 20px;
+  }
+
+  .save-bar {
+    position: fixed;
+    right: 12px;
+    bottom: 12px;
+    left: 12px;
+    z-index: 3;
+    width: auto;
+    max-width: none;
+    padding: 6px;
+    translate: none;
+  }
+
+  .save-bar > p {
+    flex: 1;
+  }
+
+  .panel {
+    grid-template-rows: auto auto;
+    padding: 14px var(--gutter) 84px;
+  }
+
+  .panel-head {
+    flex-wrap: wrap;
+    gap: 10px;
+  }
+
+  .panel-head > .pick,
+  .panel-head > .tap > .pick {
+    flex: 0 1 auto;
+    max-width: 100%;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+
+  .panel-head > .pick > button {
+    padding: 0 9px;
+  }
+
+  /* The page scrolls, so nothing in it has to. */
+  .scenes {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 24px;
+  }
+
+  .scenes section {
+    grid-template-rows: auto;
+  }
+
+  .scenes section:first-child,
+  .scenes section:last-child,
+  .tiles-wide {
+    --cols: 2;
+  }
+
+  .tiles-big {
+    overflow: visible;
+  }
+
+  .tiles-wide .lead {
+    grid-column: 1 / -1;
+    margin: 12px 0 0;
+  }
+
+  .action-group {
+    /* Clear of the keyboard, which stays put. */
+    scroll-margin-top: 312px;
+  }
+
+  .macro-bar form {
+    flex-basis: 100%;
+    order: 1;
+  }
+
+  .waits {
+    flex-wrap: wrap;
+    height: auto;
+  }
+
+  .track {
+    min-height: 96px;
+  }
+
+  .light,
+  .keys,
+  .macro,
+  .colours,
+  .match,
+  .settings {
+    grid-template: none / minmax(0, 1fr);
+    gap: 24px;
+  }
+
+  .shelves {
+    grid-template-columns: 1fr 1fr;
+  }
+
+  .shelves i {
+    flex-basis: 48px;
+  }
+
+  .paint-tools {
+    display: grid;
+    gap: 6px;
+    width: 100%;
+  }
+
+  .paint-tools > div {
+    position: static;
+    display: flex;
+    flex-wrap: wrap;
+    translate: none;
+  }
+
+  .tune {
+    gap: 22px;
+  }
+
+  .inks {
+    flex: none;
+    height: 90px;
+  }
+
+  .spectrum-field {
+    min-height: 190px;
+  }
+
+  .patches {
+    height: 250px;
+  }
+
+  .offer {
+    margin-left: 0;
+  }
+
+  .search {
+    flex: 1 1 200px;
+    margin: 0;
+  }
+
+  .tap {
+    flex-wrap: wrap;
+  }
+
+  .action-group {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .catalogue-list,
+  .log {
+    max-height: none;
+  }
+
+  .macro-bar {
+    flex-wrap: wrap;
+  }
+
+  .log li {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0;
+    padding: 6px 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
 }
