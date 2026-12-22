@@ -1,117 +1,70 @@
-# AULA F87 Controller
+<div align="center">
 
-Open-source lighting controller for the AULA F87 keyboard. Supports both a browser-based web app (WebHID) and a Python CLI (USB HID).
+# AULA F87 Pro Controller
 
-Protocol reverse-engineered from USB captures of the OEM Windows app.
+**Set up your AULA F87 Pro from the browser. Nothing to install.**
 
----
+[**Open the app**](https://aula-f87-controller.vercel.app)
 
-## Features
+<a href="https://buymeacoffee.com/marcoslor"><img src="https://img.shields.io/badge/Buy%20me%20a%20coffee-FFDD00?style=for-the-badge&logo=buymeacoffee&logoColor=black" alt="Buy me a coffee"></a>
 
-| Feature | Web App | CLI |
-|---------|:-------:|:---:|
-| **Lighting Effects** | 17 built-in effects | 17 built-in effects |
-| Per-key RGB colors | Yes | Yes |
-| Brightness control (0-4) | Yes | Yes |
-| Speed control (0-4) | Yes | Yes |
-| Custom color / Colorful mode | Yes | Yes |
-| Sleep timer (0-60 min) | Yes | Yes |
-| Debounce time (1-5 ms) | Yes | Yes |
-| Factory reset | Yes | Yes |
-| Read current config | — | Yes |
-| Raw HID debugging | — | Yes |
+<img src="docs/screenshots/light.png" width="900" alt="The app: a 3D F87 Pro running the Blossom effect, with every effect to choose from below it">
 
-### Lighting Effects
+</div>
 
-| # | Name | Speed | Color |
-|---|------|:-----:|:-----:|
-| 0 | OFF | — | — |
-| 1 | Fixed on | — | Custom |
-| 2 | Respire | Yes | Custom/Colorful |
-| 3 | Rainbow | Yes | Colorful only |
-| 4 | Flash away | Yes | Custom/Colorful |
-| 5 | Raindrops | Yes | Custom/Colorful |
-| 7 | Ripples shining | Yes | Custom/Colorful |
-| 8 | Stars twinkle | Yes | Custom/Colorful |
-| 10 | Retro snake | Yes | Custom/Colorful |
-| 11 | Neon stream | Yes | Custom/Colorful |
-| 12 | Reaction | Yes | Custom/Colorful |
-| 13 | Sine wave | Yes | Custom/Colorful |
-| 15 | Rotating windmill | Yes | Colorful only |
-| 16 | Colorful waterfall | Yes | Colorful only |
-| 17 | Blossoming | Yes | Colorful only |
+## What you can do
 
----
+- **See it before you save it.** A 3D copy of your keyboard plays every effect the way the real one does.
+- **Paint each key**, or start from one of 78 ready-made designs.
+- **Set all the lights at once** with scenes: keys, badge strip and side lights.
+- **Change what any key does**, including with Fn held.
+- **Record macros**, or type the text you want one to write.
+- **Keep profiles**, export them to a file, and undo anything.
+- **Match the colours** on screen to the ones your switches really show.
 
-## Screenshots
+| Paint | Scenes |
+|:---:|:---:|
+| <img src="docs/screenshots/paint.png" alt="Painting keys, with ready-made designs and a colour picker"> | <img src="docs/screenshots/scenes.png" alt="Choosing a scene that sets the keys, badge strip and side lights"> |
+| **Keys** | **Macros** |
+| <img src="docs/screenshots/keys.png" alt="Changing what keys do while Fn is held"> | <img src="docs/screenshots/macros.png" alt="A macro that types Hello, one bar for each press"> |
 
-**Effects Panel** — 17 built-in lighting effects with speed, brightness and color controls
+It comes in Blue Gradient, Salt White Blue and Cool Black, to look like yours:
 
-<img src="docs/screenshots/effects-panel.png" width="740" alt="Effects Panel">
+<img src="docs/screenshots/cool-black.png" width="900" alt="The Cool Black keyboard with the Aurora scene">
 
-**Per-Key Colors** — paint individual keys or groups with any RGB color
+## Get started
 
-<img src="docs/screenshots/perkey-panel.png" width="740" alt="Per-Key Colors Panel">
+1. Open **[aula-f87-controller.vercel.app](https://aula-f87-controller.vercel.app)** in Chrome or Edge on a computer. Firefox and Safari can't talk to keyboards.
+2. Plug in the 2.4 GHz dongle, the best tested way to connect. The USB cable and Bluetooth are supported too, but have had less testing.
+3. Press **Connect keyboard**, pick yours, and start changing things. Nothing reaches the keyboard until you press **Save**.
 
-**Settings** — sleep timer, debounce time, factory reset
+No keyboard at hand? Everything except saving works without one.
 
-<img src="docs/screenshots/settings-panel.png" width="740" alt="Settings Panel">
+**Is it safe?** The app only sends the settings the official Windows software does. It never touches the firmware. Everything stays in your browser, with no account.
 
-**Mobile**
+## Coming next
 
-<img src="docs/screenshots/mobile-view.png" width="320" alt="Mobile View">
+**A terminal app and command line, written in Go.** One native binary each for macOS, Linux and Windows, with nothing else to install. This is an early design study of it:
 
----
+<img src="docs/screenshots/ascii.png" width="900" alt="Design study for the terminal app: the keyboard drawn in characters above a command line">
 
-## Web App
+Until then, there's a [Python command line](python-cli/README.md) for lighting, the sleep timer and debounce.
 
-A Next.js app that communicates with the keyboard directly from the browser via the [WebHID API](https://developer.mozilla.org/en-US/docs/Web/API/WebHID_API).
-
-**Live:** https://aula-f87-controller.vercel.app
-
-No drivers or software installation required — works in Chromium-based browsers that support WebHID.
-
-### Running locally
+## For developers
 
 ```sh
 cd web
 bun install
-bun dev
+bun dev      # http://localhost:3000
+bun test
 ```
 
-Open http://localhost:3000.
+- [`web/`](web/README.md): the app, in Next.js and three.js, using [WebHID](https://developer.mozilla.org/en-US/docs/Web/API/WebHID_API)
+- [`docs/PROTOCOL.md`](docs/PROTOCOL.md): how the keyboard talks, reverse-engineered from the official software
+- [`python-cli/`](python-cli/README.md): the Python command line
 
-### Update screenshots and demo video
+Found a bug, or have a different F87? [Open an issue](https://github.com/marcoslor/Aula-F87-Controller/issues).
 
-To regenerate `docs/screenshots/` (requires Google Chrome):
+If this saved you from installing a driver, you can [buy me a coffee](https://buymeacoffee.com/marcoslor).
 
-```sh
-cd web
-bun run capture        # If dev server is already running
-bun run capture:start  # Auto-start server, capture, then stop
-```
-
-Outputs: `effects-panel.png`, `perkey-panel.png`, `settings-panel.png`, `mobile-view.png`, `demo.webm`
-
----
-
-## Python CLI
-
-A command-line tool for scripting and automation. Works on macOS and Linux without `sudo`.
-
-See [`python-cli/README.md`](python-cli/README.md) for setup instructions and usage.
-
-Quick start:
-
-```sh
-cd python-cli
-uv run aula_f87.py list
-uv run aula_f87.py effect 3        # Rainbow
-uv run aula_f87.py effect 0        # Off
-```
-
----
-
-## Protocol
-
-HID protocol notes are in [`docs/PROTOCOL.md`](docs/PROTOCOL.md).
+<sub>An unofficial project, not affiliated with AULA.</sub>
