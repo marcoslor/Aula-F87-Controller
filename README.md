@@ -46,18 +46,58 @@ No keyboard at hand? Everything except saving works without one.
 
 **Is it safe?** The app only sends the settings the official Windows software does. It never touches the firmware. Everything stays in your browser, with no account.
 
-## What's tested
+## What it supports
 
-| AULA F87 Pro | Status |
-|---|---|
-| 2.4 GHz dongle | Tested on a real keyboard, on a Mac |
-| Bluetooth | Tested on a real keyboard, on a Mac. Slower to read |
-| USB cable | Supported, not tested on a real keyboard yet |
-| Windows and Linux | Supported in Chrome and Edge, not tested with a keyboard yet |
+✅ Supported, used with a real keyboard · 🟡 Not tested, should work · 🔵 Soon · ❌ Not supported
 
-Have an **F87 Pro V2**, F75, F99 or F108 Pro? AULA's own web app, [AULA HUB](https://www.aulastar.com/aula-hub/), lists those. It doesn't list the original F87 Pro, which is what this project is for.
+| | Status | |
+|---|---|---|
+| **F87 Pro**, 2.4 GHz dongle | ✅ Supported |  |
+| **F87 Pro**, Bluetooth | ✅ Supported | Slower to connect |
+| **F87 Pro**, USB cable | 🟡 Not tested |  |
+| Mac | ✅ Supported |  |
+| Windows | 🟡 Not tested |  |
+| Linux | 🟡 Not tested | Needs [a udev rule](https://aula-keyboard-software.vercel.app/linux) |
+| Firefox, Safari, phones | ❌ Not supported | They can't talk to keyboards |
+| F87 | 🔵 Soon |  |
+| F87 TK | 🔵 Soon |  |
+| F87 Pro V2 | ❌ Not supported | Use [AULA HUB](https://www.aulastar.com/aula-hub/) |
+| F75, F75 Max | ❌ Not supported | Use [AULA HUB](https://www.aulastar.com/aula-hub/) |
+| F99 | ❌ Not supported | Use [AULA HUB](https://www.aulastar.com/aula-hub/) |
+| F108 Pro, F108 Pro V2 | ❌ Not supported | Use [AULA HUB](https://www.aulastar.com/aula-hub/) |
+| Magnetic (HE) keyboards | ❌ Not supported | Use [AULA HUB](https://www.aulastar.com/aula-hub/) |
 
-Tried something that isn't tested here? [Tell us how it went](https://github.com/marcoslor/aula-keyboard-software/issues).
+**Don't save to a keyboard that isn't supported.** Some use the same USB IDs as the F87 Pro, so they can connect, but their keys may be laid out differently.
+
+Have an F87 or F87 TK, or tried something that isn't tested? [Tell us how it went](https://github.com/marcoslor/aula-keyboard-software/issues).
+
+## Compared with AULA's Windows software
+
+| | This app | AULA's |
+|---|:---:|:---:|
+| Runs on | Chrome or Edge | Windows |
+| Nothing to install | ✅ | ❌ |
+| 2.4 GHz dongle | ✅ | ✅ |
+| Bluetooth | ✅ | ❌ |
+| USB cable | 🟡 | ✅ |
+| Lighting effects | 14 | 14 |
+| Reverse an effect's direction | ✅ | ❌ |
+| Color each key | ✅ | ✅ |
+| Ready-made key designs | 78 | ❌ |
+| Side lights and badge strip | ✅ | ❌ |
+| Match colors to your switches | ✅ | ❌ |
+| Music and animated lighting | ❌ | ✅ |
+| Remap keys | ✅ | ✅ |
+| Fn, Fn2 and Tap layers | ✅ | ✅ |
+| Record macros | ✅ | ✅ |
+| Turn text into a macro | ✅ | ❌ |
+| Profiles, with export | ✅ | ✅ |
+| Undo and history | ✅ | ❌ |
+| Battery level | ✅ | ❌ |
+| Sleep timer and debounce | ✅ | ✅ |
+| Firmware updates | ❌ | ✅ |
+
+AULA's column comes from reading the files of its F87 PRO driver, as of December 2026. Spotted a mistake? [Open an issue](https://github.com/marcoslor/aula-keyboard-software/issues).
 
 ## Coming next
 
