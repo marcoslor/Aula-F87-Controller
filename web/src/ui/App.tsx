@@ -158,7 +158,7 @@ function Header({ dim }: { dim: boolean }) {
   const { mode, setMode } = useStore();
   return (
     <header className="header">
-      <h1 className="sr-only">AULA F87 Pro</h1>
+      <h1 className="sr-only">AULA F87 Pro software</h1>
       <nav className="tabs" aria-label="Sections">
         {MODES.map((m) => (
           <button key={m.id} type="button" aria-pressed={m.id === mode} onClick={() => setMode(m.id)}>

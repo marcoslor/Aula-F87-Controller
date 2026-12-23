@@ -1,14 +1,14 @@
 <div align="center">
 
-# AULA F87 Pro Controller
+# AULA F87 Software
 
-**Set up your AULA F87 Pro from the browser. Nothing to install.**
+**Set up your AULA F87 Pro from the browser, on Mac, Windows or Linux. No driver to install.**
 
 [**Open the app**](https://aula-f87-controller.vercel.app)
 
 <a href="https://buymeacoffee.com/marcoslor"><img src="https://img.shields.io/badge/Buy%20me%20a%20coffee-FFDD00?style=for-the-badge&logo=buymeacoffee&logoColor=black" alt="Buy me a coffee"></a>
 
-<img src="docs/screenshots/light.png" width="900" alt="The app: a 3D F87 Pro running the Blossom effect, with every effect to choose from below it">
+<img src="docs/screenshots/light.png" width="900" alt="AULA F87 software: a 3D F87 Pro running the Blossom effect, with every effect to choose from below it">
 
 </div>
 
@@ -38,6 +38,8 @@ It comes in Blue Gradient, Salt White Blue and Cool Black, to look like yours:
 2. Plug in the 2.4 GHz dongle, the best tested way to connect. The USB cable and Bluetooth are supported too, but have had less testing.
 3. Press **Connect keyboard**, pick yours, and start changing things. Nothing reaches the keyboard until you press **Save**.
 
+Not showing up? See [keyboard not detected](https://aula-f87-controller.vercel.app/not-detected). On Linux, the keyboard needs [a udev rule](https://aula-f87-controller.vercel.app/linux) first.
+
 No keyboard at hand? Everything except saving works without one.
 
 **Is it safe?** The app only sends the settings the official Windows software does. It never touches the firmware. Everything stays in your browser, with no account.
@@ -63,7 +65,7 @@ bun test
 - [`docs/PROTOCOL.md`](docs/PROTOCOL.md): how the keyboard talks, reverse-engineered from the official software
 - [`python-cli/`](python-cli/README.md): the Python command line
 
-Found a bug, or have a different F87? [Open an issue](https://github.com/marcoslor/Aula-F87-Controller/issues).
+Found a bug, or have a different F87? [Open an issue](https://github.com/marcoslor/aula-f87-software/issues).
 
 If this saved you from installing a driver, you can [buy me a coffee](https://buymeacoffee.com/marcoslor).
 
