@@ -8,7 +8,7 @@ import { gaugeOf } from '@/lib/effects';
 import type { Key } from '@/lib/layout';
 import { MODELS, type Model, type ModelId } from '@/lib/models';
 import { NO_STRIP, TEST_EFFECT, targetAt, testColors } from '@/lib/tone';
-import { BoardScene, type Part, type SceneEvents, type SceneState, type View } from '@/scene/board-scene';
+import { BoardScene, UNDER, type Part, type SceneEvents, type SceneState, type View } from '@/scene/board-scene';
 import { swapKeys } from '@/state/draft';
 import { NO_KEYS, isPainting, useStore, type Mode, type Zone } from '@/state/store';
 import { useCalm } from './hooks';
@@ -134,16 +134,27 @@ export function Board({ dim, insets }: { dim: boolean; insets: SceneState['inset
     const up = (e: globalThis.KeyboardEvent) => press(e, false);
     const press = (e: globalThis.KeyboardEvent, isDown: boolean) => {
       const key = MODELS[useStore.getState().draft.model].byCode.get(e.code);
-      if (key && !e.repeat) s.press(key.index, isDown);
+      locks(e);
+      if (!key || e.repeat) return;
+      s.press(key.index, isDown);
+      // A Mac says it goes down when it turns on, and up when it turns off.
+      if (e.code === 'CapsLock' && isDown) setTimeout(() => s.press(key.index, false), 120);
+    };
+    // Any event says how the locks are, so the board is right even if they changed elsewhere.
+    const locks = (e: globalThis.KeyboardEvent | PointerEvent) => {
+      s.lock('capsLock', e.getModifierState('CapsLock'));
+      s.lock('numLock', e.getModifierState('NumLock'));
     };
     const release = () => s.releaseAll();
     window.addEventListener('keydown', down);
     window.addEventListener('keyup', up);
     window.addEventListener('blur', release);
+    window.addEventListener('pointerover', locks);
     return () => {
       window.removeEventListener('keydown', down);
       window.removeEventListener('keyup', up);
       window.removeEventListener('blur', release);
+      window.removeEventListener('pointerover', locks);
       scene.current = null;
       s.dispose();
     };
@@ -166,7 +177,7 @@ export function Board({ dim, insets }: { dim: boolean; insets: SceneState['inset
       fixed: painting,
       // Front legends show the colour themselves. Blank or opaque tops need the cap to.
       tint: !painting ? 0 : COLORWAYS[colorway].frontPrint ? 0.25 : 0.75,
-      insets,
+      insets: { ...insets, bottom: insets.bottom + UNDER },
     });
   }, [colorway, dim, mode, view, lighting, tone, testing, draft, selection, hinted, brushed, compared, asleep, labels, insets, calm, painting, gauge, device.battery, model]);
 

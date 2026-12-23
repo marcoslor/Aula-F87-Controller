@@ -81,14 +81,15 @@ button:disabled {
   position: absolute;
   inset: 0;
   width: 100%;
-  height: 100%;
+  /* Goes on under the panel, so that nothing cuts off its shadow. board-scene.ts has the 160 too. */
+  height: calc(100% + 160px);
   touch-action: none;
   cursor: grab;
 }
 
 /* Close up, the board runs past the stage, so it fades out under the header and panel. */
 .board[data-close] {
-  mask-image: linear-gradient(transparent 56px, #000 130px calc(100% - 70px), transparent);
+  mask-image: linear-gradient(transparent 56px, #000 130px calc(100% - 230px), transparent calc(100% - 160px));
 }
 
 .board[data-link] {
@@ -653,6 +654,8 @@ button:disabled {
 /* ── Panel ─────────────────────────────────────────────────────────────── */
 
 .panel {
+  /* Over the end of the board's canvas. A z-index would keep the effects' names from blending with the page. */
+  position: relative;
   display: grid;
   grid-template-rows: 48px minmax(0, 1fr);
   gap: 16px;
