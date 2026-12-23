@@ -37,7 +37,7 @@ It comes in Blue Gradient, Salt White Blue and Cool Black, to look like yours:
 ## Get started
 
 1. Open **[aula-keyboard-software.vercel.app](https://aula-keyboard-software.vercel.app)** in Chrome or Edge on a computer. Firefox and Safari can't talk to keyboards.
-2. Plug in the 2.4 GHz dongle, the best tested way to connect. The USB cable and Bluetooth are supported too, but have had less testing.
+2. Plug in the 2.4 GHz dongle, or pair the keyboard over Bluetooth. The dongle is faster.
 3. Press **Connect keyboard**, pick yours, and start changing things. Nothing reaches the keyboard until you press **Save**.
 
 Not showing up? See [keyboard not detected](https://aula-keyboard-software.vercel.app/not-detected). On Linux, the keyboard needs [a udev rule](https://aula-keyboard-software.vercel.app/linux) first.
@@ -45,6 +45,19 @@ Not showing up? See [keyboard not detected](https://aula-keyboard-software.verce
 No keyboard at hand? Everything except saving works without one.
 
 **Is it safe?** The app only sends the settings the official Windows software does. It never touches the firmware. Everything stays in your browser, with no account.
+
+## What's tested
+
+| AULA F87 Pro | Status |
+|---|---|
+| 2.4 GHz dongle | Tested on a real keyboard, on a Mac |
+| Bluetooth | Tested on a real keyboard, on a Mac. Slower to read |
+| USB cable | Supported, not tested on a real keyboard yet |
+| Windows and Linux | Supported in Chrome and Edge, not tested with a keyboard yet |
+
+Have an **F87 Pro V2**, F75, F99 or F108 Pro? AULA's own web app, [AULA HUB](https://www.aulastar.com/aula-hub/), lists those. It doesn't list the original F87 Pro, which is what this project is for.
+
+Tried something that isn't tested here? [Tell us how it went](https://github.com/marcoslor/aula-keyboard-software/issues).
 
 ## Coming next
 
@@ -70,5 +83,7 @@ bun test
 Found a bug, or have a different F87? [Open an issue](https://github.com/marcoslor/aula-keyboard-software/issues).
 
 If this saved you from installing a driver, you can [buy me a coffee](https://buymeacoffee.com/marcoslor).
+
+Free and open source, under the [MIT License](LICENSE).
 
 <sub>An unofficial project, not affiliated with AULA.</sub>

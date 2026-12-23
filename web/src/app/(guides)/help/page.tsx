@@ -8,6 +8,13 @@ export const metadata = guide(
   'How to change the lighting, keys and macros on an AULA F87 Pro from your browser, with no driver to install. Works on Mac, Windows and Linux.',
 );
 
+const TESTED = [
+  ['2.4 GHz dongle', 'Tested on a real keyboard, on a Mac'],
+  ['Bluetooth', 'Tested on a real keyboard, on a Mac. Slower to read'],
+  ['USB cable', 'Supported, not tested on a real keyboard yet'],
+  ['Windows and Linux', 'Supported in Chrome and Edge, not tested with a keyboard yet'],
+];
+
 export default function Page() {
   return (
     <>
@@ -23,7 +30,7 @@ export default function Page() {
         <li>
           Open <Link href="/">the app</Link> in Chrome or Edge on a computer. Firefox and Safari can’t talk to keyboards.
         </li>
-        <li>Plug in the 2.4 GHz dongle. The USB cable and Bluetooth are supported too, but have had less testing.</li>
+        <li>Plug in the 2.4 GHz dongle, or pair the keyboard over Bluetooth. The dongle is faster.</li>
         <li>Press Connect keyboard and pick yours from the browser’s list.</li>
         <li>Change what you like, then press Save.</li>
       </ol>
@@ -50,13 +57,30 @@ export default function Page() {
       <p>It sends only the settings AULA’s own software does, and never touches the firmware. Your settings stay in your browser, with no account.</p>
 
       <h2>Which keyboards does it work with?</h2>
+      <p>The AULA F87 Pro. More AULA keyboards are planned.</p>
+      <table>
+        <tbody>
+          {TESTED.map(([what, status]) => (
+            <tr key={what}>
+              <th scope="row">{what}</th>
+              <td>{status}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
       <p>
-        It’s made for the AULA F87 Pro and tested on one. More AULA keyboards are planned. Other versions of the F87, such as the F87 Pro V2, can have different electronics inside. If yours doesn’t
-        show up or doesn’t behave, <a href={`${SITE.repo}/issues`}>open an issue</a>.
+        If you try one that isn’t tested, <a href={`${SITE.repo}/issues`}>tell us how it went</a>.
+      </p>
+
+      <h2>What about AULA HUB?</h2>
+      <p>
+        <a href="https://www.aulastar.com/aula-hub/">AULA HUB</a> is AULA’s own web app. It lists the F87 Pro V2, F75, F99 and F108 Pro, so use it if you have
+        one of those. It doesn’t list the original F87 Pro, which is what this app is for. AULA says HUB works over the cable or the 2.4 GHz dongle, but not
+        over Bluetooth.
       </p>
 
       <h2>Is this AULA’s official software?</h2>
-      <p>No. It’s an independent project, and its code is on <a href={SITE.repo}>GitHub</a>. Firmware updates still need AULA’s own tools.</p>
+      <p>No. It’s an independent, open source project, and its code is on <a href={SITE.repo}>GitHub</a>. Firmware updates still need AULA’s own tools.</p>
     </>
   );
 }

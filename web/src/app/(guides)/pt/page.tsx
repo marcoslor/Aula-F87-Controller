@@ -40,7 +40,7 @@ export default function Page() {
         <li>
           Abra <Link href="/">o aplicativo</Link> no Chrome ou no Edge, em um computador. Firefox e Safari não conseguem acessar o teclado.
         </li>
-        <li>Conecte o adaptador 2.4 GHz. O cabo USB e o Bluetooth também são aceitos, mas foram menos testados.</li>
+        <li>Conecte o adaptador 2.4 GHz ou pareie por Bluetooth. O adaptador é mais rápido. O cabo USB também é aceito, mas ainda não foi testado.</li>
         <li>Clique em Connect keyboard e escolha o seu teclado.</li>
         <li>Mude o que quiser e clique em Save.</li>
       </ol>
