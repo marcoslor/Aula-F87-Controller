@@ -34,6 +34,14 @@ const DISH = 0.045;
 /** The top face that legends are laid out for. Real ones are fitted onto it. */
 const LEGEND_FACE = { inset: 0.098, d: 0.372, back: -0.048 };
 
+/**
+ * The rings of a cap, and the points of each, that are drawn. The others only
+ * shape the normals, so the light falls as on the full shape for 40% of the triangles.
+ */
+const DRAWN = { rings: [0, 2, 4, 7, 8, 9, 10, 11, 12, 14, 17], span: 2 };
+/** Enough of them to tell what the pointer is on. */
+const FELT = { rings: [0, 11, 17], span: 4, corner: CORNER };
+
 type Point = [x: number, z: number];
 
 /** A rounded rectangle, always with the same number of points. */
@@ -61,12 +69,44 @@ function ring(hw: number, hd: number, r: number): Point[] {
   return points;
 }
 
-/**
- * A sculpted keycap, centred on its key with the bottom edge at y = 0.
- * Attributes: `uv` into the legend texture, `aInfo` = (key slot, height 0–1,
- * 1 on the rounded top edge, where its cell starts from the top of the board).
- */
-export function keycapGeometry(key: Key, slot: number, board: { width: number; height: number }): THREE.BufferGeometry {
+/** Triangles between some of the rings, through every `corner`th point of the corners and `span`th of the edges. */
+function skin(n: number, { rings, span, corner = 1 }: { rings: number[]; span: number; corner?: number }): number[] {
+  const side = CORNER + SPAN;
+  const points = Array.from({ length: n }, (_, i) => i).filter((i) => (i % side <= CORNER ? (i % side) % corner === 0 : ((i % side) - CORNER) % span === 0));
+  const index: number[] = [];
+  for (let r = 0; r < rings.length - 1; r++) {
+    points.forEach((p, i) => {
+      const q = points[(i + 1) % points.length];
+      const [a, b] = [rings[r] * n, rings[r + 1] * n];
+      index.push(a + p, b + p, a + q, a + q, b + p, b + q);
+    });
+  }
+  return index;
+}
+
+/** A cap around the middle of its key, with the bottom edge at y = 0. */
+interface CapShape {
+  position: Float32Array;
+  normal: Float32Array;
+  /** Where each point falls on the legend, in keys from the middle. */
+  face: Float32Array;
+  /** Height 0–1, and 1 on the rounded top edge. */
+  info: Float32Array;
+  index: number[];
+  /** Its rough shape, to find what the pointer is on. */
+  felt: THREE.BufferGeometry;
+}
+
+/** A keyboard has about 15 different ones. */
+const shapes = new Map<string, CapShape>();
+function capShape(key: Key): CapShape {
+  const id = [key.row, key.w, key.h, key.code === 'Space'].join();
+  const kept = shapes.get(id) ?? sculpt(key);
+  shapes.set(id, kept);
+  return kept;
+}
+
+function sculpt(key: Key): CapShape {
   // Tall ones are shaped like the row they start in, but stand level.
   const { h, tilt: lean, front, back: rear } = PROFILE[key.row];
   const tilt = key.h > 1 ? lean / 2 : lean;
@@ -121,37 +161,67 @@ export function keycapGeometry(key: Key, slot: number, board: { width: number; h
 
   const n = rings[0].points.length;
   const position: number[] = [];
-  const uv: number[] = [];
+  const face: number[] = [];
   const info: number[] = [];
-  const cx = key.x + key.w / 2;
-  const cz = key.y + key.h / 2;
   const faceD = LEGEND_FACE.d + (key.h - 1) / 2;
   for (const r of rings) {
     const fit = (from: number, to: number) => 1 + (to / from - 1) * r.inset;
     for (const [x, z] of r.points) {
       position.push(x, r.y(x, z), z);
-      const u = x * fit(topW, hw - LEGEND_FACE.inset);
-      const v = (z - back * r.inset) * fit(topD, faceD) + LEGEND_FACE.back * r.inset;
-      uv.push((cx + u) / board.width, 1 - (cz + v) / board.height);
-      info.push(slot, r.height, r.edge, key.y);
+      face.push(x * fit(topW, hw - LEGEND_FACE.inset), (z - back * r.inset) * fit(topD, faceD) + LEGEND_FACE.back * r.inset);
+      info.push(r.height, r.edge);
     }
   }
+  const full = new THREE.BufferGeometry();
+  full.setAttribute('position', new THREE.Float32BufferAttribute(position, 3));
+  full.setIndex(skin(n, { rings: rings.map((_, i) => i), span: 1 }));
+  full.computeVertexNormals();
+  const normal = full.getAttribute('normal').array;
+
+  // Only the points in use.
+  const drawn = skin(n, DRAWN);
+  const used = [...new Set(drawn)];
+  const place = new Map(used.map((v, i) => [v, i]));
+  const pack = (from: ArrayLike<number>, size: number) => Float32Array.from({ length: used.length * size }, (_, i) => from[used[Math.floor(i / size)] * size + (i % size)]);
+  const felt = new THREE.BufferGeometry();
+  felt.setAttribute('position', full.getAttribute('position'));
+  felt.setIndex(skin(n, FELT));
+  return { position: pack(position, 3), normal: pack(normal, 3), face: pack(face, 2), info: pack(info, 2), index: drawn.map((v) => place.get(v)!), felt };
+}
+
+/**
+ * All the caps of a keyboard as one shape, each around its own middle: the
+ * shader puts them in place. `aFace` is the place on the legend and `aInfo`
+ * the key's slot, the height 0–1, and 1 on the rounded top edge.
+ */
+export function capsGeometry(keys: readonly Key[]): THREE.BufferGeometry {
+  const all = keys.map(capShape);
+  const count = all.reduce((n, c) => n + c.position.length / 3, 0);
+  const [position, normal, face, info] = [3, 3, 2, 3].map((size) => new Float32Array(count * size));
   const index: number[] = [];
-  for (let r = 0; r < rings.length - 1; r++) {
-    for (let i = 0; i < n; i++) {
-      const a = r * n + i;
-      const b = r * n + ((i + 1) % n);
-      index.push(a, a + n, b, b, a + n, b + n);
-    }
-  }
+  let at = 0;
+  all.forEach((c, slot) => {
+    position.set(c.position, at * 3);
+    normal.set(c.normal, at * 3);
+    face.set(c.face, at * 2);
+    const n = c.position.length / 3;
+    for (let i = 0; i < n; i++) info.set([slot, c.info[i * 2], c.info[i * 2 + 1]], (at + i) * 3);
+    for (const v of c.index) index.push(at + v);
+    at += n;
+  });
   const g = new THREE.BufferGeometry();
-  g.setAttribute('position', new THREE.Float32BufferAttribute(position, 3));
-  g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
-  g.setAttribute('aInfo', new THREE.Float32BufferAttribute(info, 4));
+  g.setAttribute('position', new THREE.BufferAttribute(position, 3));
+  g.setAttribute('normal', new THREE.BufferAttribute(normal, 3));
+  g.setAttribute('aFace', new THREE.BufferAttribute(face, 2));
+  g.setAttribute('aInfo', new THREE.BufferAttribute(info, 3));
   g.setIndex(index);
-  g.computeVertexNormals();
   return g;
 }
+
+/** Shared by all caps of that shape. */
+export const feltGeometry = (key: Key): THREE.BufferGeometry => capShape(key).felt;
+/** How tall caps of a row are, to grow from one into another. */
+export const capHeight = (key: Key): number => PROFILE[key.row].h;
 
 // ── Case ────────────────────────────────────────────────────────────────────
 
@@ -271,9 +341,12 @@ export interface CaseShape {
   z1: number;
   radius: number;
   desk: Desk;
-  /** The part around the keys, and the rest. They can have different colours. */
-  top: THREE.BufferGeometry[];
-  bottom: THREE.BufferGeometry[];
+  /** The flat part around the keys, and how far in from the outside it starts. */
+  deck: THREE.BufferGeometry;
+  deckInset: number;
+  /** Its edge, and the rest of the case. They can have different colours. Both are outlines on top of each other. */
+  top: THREE.BufferGeometry;
+  bottom: THREE.BufferGeometry;
 }
 
 /** An opening with its corners rounded off. */
@@ -377,6 +450,9 @@ function walls(out: Outside, stacks: Level[][]): THREE.BufferGeometry {
   return g;
 }
 
+/** Points in every outline of every case, so that one can turn into another. */
+export const OUTLINE = 4 * 15 + 2 * 89 + 2 * 39;
+
 /** A quarter turn from flat to upright: `n` steps, as how far in and how far down. */
 const round = (n: number): Point[] => Array.from({ length: n + 1 }, (_, i) => [1 - Math.sin((i / n) * (Math.PI / 2)), 1 - Math.cos((i / n) * (Math.PI / 2))]);
 
@@ -395,26 +471,23 @@ function trayCase(model: Model): CaseShape {
   const slope = 0.057;
   const floor = (z: number) => -(0.98 + (out.z1 - z) * slope);
   const bend = round(6);
-  const top = [
-    plateau(out, frame + 0.05, WELLS[model.id]),
-    walls(out, [[...bend.map(([inward, down]): Level => [frame + inward * 0.055, () => -down * proud]), [frame, () => -proud - 0.02]]]),
-  ];
+  const deckInset = frame + 0.05;
+  const deck = plateau(out, deckInset, WELLS[model.id]);
+  const top = walls(out, [[...bend.map(([inward, down]): Level => [frame + inward * 0.055, () => -down * proud]), [frame, () => -proud - 0.02]]]);
   const rim = -proud;
-  const bottom = [
-    walls(out, [
-      [
-        [frame + 0.02, () => rim],
-        [0.12, () => rim],
-        // The rim is rounded generously, and the wall drops straight from it.
-        ...bend.map(([inward, down]): Level => [inward * 0.12, () => rim - down * 0.13]),
-        [0, (z) => floor(z) + 0.2],
-        ...[...bend].reverse().map(([inward, down]): Level => [inward * 0.12, (z) => floor(z) + down * 0.16]),
-        [0.4, floor],
-      ],
-    ]),
-  ];
+  const bottom = walls(out, [
+    [
+      [frame + 0.02, () => rim],
+      [0.12, () => rim],
+      // The rim is rounded generously, and the wall drops straight from it.
+      ...bend.map(([inward, down]): Level => [inward * 0.12, () => rim - down * 0.13]),
+      [0, (z) => floor(z) + 0.2],
+      ...[...bend].reverse().map(([inward, down]): Level => [inward * 0.12, (z) => floor(z) + down * 0.16]),
+      [0.4, floor],
+    ],
+  ]);
   const middle = model.height / 2;
-  return { ...out, desk: { y: floor(middle) - 0.09, slope }, top, bottom };
+  return { ...out, desk: { y: floor(middle) - 0.09, slope }, deck, deckInset, top, bottom };
 }
 
 // ── The F87's ───────────────────────────────────────────────────────────────
@@ -452,43 +525,41 @@ function f87Case(model: Model): CaseShape {
   const wall = () => -LIP.step - LIP.down;
   const floor = (z: number) => -(0.92 + fromFront(z) * 0.0911);
   const bevel = (z: number) => floor(z) + 0.17;
+  const deckInset = LIP.ledge + LIP.out;
   return {
     ...out,
     desk: { y: -1.3, slope: 0.0911 },
-    top: [
-      plateau(out, LIP.ledge + LIP.out, WELLS[model.id]),
-      walls(out, [
-        [
-          [LIP.out + LIP.ledge + 0.02, ledge],
-          [LIP.out, ledge],
-        ],
-        [
-          [LIP.out, ledge],
-          [0, wall],
-        ],
-        [
-          [0, wall],
-          [0, (z) => shellEdge(z) + 0.012],
-          [0.012, shellEdge],
-        ],
-        [
-          [0.012, shellEdge],
-          [0.3, shellEdge],
-        ],
-      ]),
-    ],
+    deck: plateau(out, deckInset, WELLS[model.id]),
+    deckInset,
+    top: walls(out, [
+      [
+        [deckInset + 0.02, ledge],
+        [LIP.out, ledge],
+      ],
+      [
+        [LIP.out, ledge],
+        [0, wall],
+      ],
+      [
+        [0, wall],
+        [0, (z) => shellEdge(z) + 0.012],
+        [0.012, shellEdge],
+      ],
+      [
+        [0.012, shellEdge],
+        [0.3, shellEdge],
+      ],
+    ]),
     // Under the shell, tapering at the bottom.
-    bottom: [
-      walls(out, [
-        [
-          [BASE_INSET, (z) => shellEdge(z) + 0.05],
-          [BASE_INSET, (z) => bevel(z) + 0.02],
-          [BASE_INSET + 0.015, (z) => bevel(z) - 0.02],
-          [BASE_INSET + 0.17, (z) => floor(z) + 0.02],
-          [BASE_INSET + 0.22, floor],
-        ],
-      ]),
-    ],
+    bottom: walls(out, [
+      [
+        [BASE_INSET, (z) => shellEdge(z) + 0.05],
+        [BASE_INSET, (z) => bevel(z) + 0.02],
+        [BASE_INSET + 0.015, (z) => bevel(z) - 0.02],
+        [BASE_INSET + 0.17, (z) => floor(z) + 0.02],
+        [BASE_INSET + 0.22, floor],
+      ],
+    ]),
   };
 }
 

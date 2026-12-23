@@ -4,8 +4,10 @@ import type { Colorway } from '@/lib/colorways';
 import type { Icon, Key, Layout } from '@/lib/layout';
 import type { Model } from '@/lib/models';
 
-/** Pixels to a key. A texture wider than 4096 doesn't fit in every GPU. */
-const pxOf = ({ width }: Layout) => Math.min(224, Math.floor(4096 / width));
+/** Every keyboard's legends go on a sheet of the same size. One wider than 4096 doesn't fit in every GPU. */
+export const SHEET = { w: 4096, h: 1424 };
+/** Pixels to a key. */
+export const pxOf = ({ width, height }: Layout) => Math.min(224, Math.floor(SHEET.w / width), Math.floor(SHEET.h / height));
 
 /** Replaces a key's printed legend, e.g. with what it does on the Fn layer. */
 export interface CapLabel {
@@ -20,12 +22,10 @@ export interface CapLabel {
 const LEFT = 0.19;
 const TOP = 0.16;
 
-/** The size of a layout, to paint its legends on. */
-export function legendCanvas(layout: Layout): HTMLCanvasElement {
+export function legendCanvas(): HTMLCanvasElement {
   const canvas = document.createElement('canvas');
-  const px = pxOf(layout);
-  canvas.width = Math.round(layout.width * px);
-  canvas.height = Math.round(layout.height * px);
+  canvas.width = SHEET.w;
+  canvas.height = SHEET.h;
   return canvas;
 }
 
@@ -42,9 +42,10 @@ export function paintLegends(
   const print = model.slot ? printedMiddle : printed;
   const { fade, frontPrint } = colorway;
   let shade: CanvasGradient | null = null;
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  ctx.clearRect(0, 0, canvas.width, canvas.height);
   if (fade) {
-    ctx.setTransform(1, 0, 0, 1, 0, 0);
-    shade = ctx.createLinearGradient(0, 0, 0, canvas.height);
+    shade = ctx.createLinearGradient(0, 0, 0, model.height * px);
     // A colour for the middle of each row, blended in between.
     fade.forEach((c, row) => shade!.addColorStop((model.keys.find((k) => k.row === row)!.y + 0.5) / model.height, c));
     ctx.fillStyle = shade;
@@ -356,18 +357,23 @@ function shiftArrow(ctx: CanvasRenderingContext2D, x: number, y: number) {
 // ── Badge ───────────────────────────────────────────────────────────────────
 
 export const BADGE = { w: 2.86, h: 0.29 };
+const BADGE_PX = 256;
 
-export function paintBadge(canvas: HTMLCanvasElement, colorway: Colorway): void {
-  const px = 256;
-  canvas.width = BADGE.w * px;
-  canvas.height = BADGE.h * px;
+export function badgeCanvas(): HTMLCanvasElement {
+  const canvas = document.createElement('canvas');
+  canvas.width = BADGE.w * BADGE_PX;
+  canvas.height = BADGE.h * BADGE_PX;
+  return canvas;
+}
+
+export function paintBadge(canvas: HTMLCanvasElement, colors: { badge: string; logo: string; bar: string }): void {
   const ctx = canvas.getContext('2d')!;
-  ctx.scale(px, px);
-  ctx.fillStyle = colorway.case.badge;
+  ctx.setTransform(BADGE_PX, 0, 0, BADGE_PX, 0, 0);
+  ctx.fillStyle = colors.badge;
   ctx.fillRect(0, 0, BADGE.w, BADGE.h);
-  ctx.strokeStyle = colorway.case.logo;
+  ctx.strokeStyle = colors.logo;
   aulaLogo(ctx, 0.17, 0.075, 0.14);
-  ctx.fillStyle = colorway.case.bar;
+  ctx.fillStyle = colors.bar;
   ctx.beginPath();
   ctx.roundRect(1.14, 0.115, 1.6, 0.06, 0.03);
   ctx.fill();

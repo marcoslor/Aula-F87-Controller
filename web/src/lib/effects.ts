@@ -187,6 +187,11 @@ export class EffectSim {
   readonly out: Float32Array;
   private readonly grid: Grid;
   private readonly cols: number;
+  /** Goes up whenever `out` may have changed, so nobody has to draw the same picture twice. */
+  version = 0;
+  private drawn = -1;
+  /** The settings changed since the last step. */
+  private fresh = true;
   private effect = -1;
   private l!: Lighting;
   private seed: number;
@@ -242,24 +247,35 @@ export class EffectSim {
 
   /** Advances by `dt` seconds and fills `out`. */
   step(dt: number, l: Lighting): Float32Array {
+    if (l !== this.l) {
+      this.version++;
+      this.fresh = true;
+    }
     this.l = l;
     const { cells } = this.grid;
     if (l.effect !== this.effect) this.start(l.effect);
-    if (l.effect === EFFECT_OFF) return this.out.fill(0);
-    if (l.effect === EFFECT_PER_KEY) {
-      this.layout.keys.forEach((k, i) => (this.shown[cells[i]] = l.keyColors.get(k.index) ?? BLACK));
-    } else {
+    if (l.effect !== EFFECT_OFF && l.effect !== EFFECT_PER_KEY) {
       this.now += Math.min(dt, 0.5) * 1000;
       while (this.due <= this.now) this.loop();
     }
+    if (this.version === this.drawn) return this.out;
+    this.drawn = this.version;
+    if (l.effect === EFFECT_OFF) return this.out.fill(0);
+    if (l.effect === EFFECT_PER_KEY) this.layout.keys.forEach((k, i) => (this.shown[cells[i]] = l.keyColors.get(k.index) ?? BLACK));
     const top = (l.levels ?? LEVELS) - 1;
     const bright = clamp(l.params.brightness, 0, top) / top;
     for (let i = 0; i < cells.length; i++) for (let c = 0; c < 3; c++) this.out[i * 3 + c] = (this.shown[cells[i]][c] / 255) * bright;
     return this.out;
   }
 
+  /** Whether the picture stays as it is until the settings change. */
+  get still(): boolean {
+    return this.effect === EFFECT_OFF || this.effect === EFFECT_PER_KEY || (this.effect === 1 && this.phase === RINGS && !this.fresh);
+  }
+
   private start(effect: number): void {
     this.effect = effect;
+    this.version++;
     this.due = this.stepped = this.now;
     this.faded = -Infinity;
     this.shown = Array.from(this.level, () => BLACK);
@@ -304,6 +320,11 @@ export class EffectSim {
   }
 
   private advance(): void {
+    // Steady has nothing new to show once it's open.
+    if (this.still) return;
+    this.fresh = false;
+    // What fades keeps count itself, because most of its steps light nothing.
+    if (!FADE_WAIT[this.effect] && this.effect !== 12) this.version++;
     const { params, color } = this.l;
     const multi = params.slot === COLORFUL;
     const turn = params.reverse ? 1 : -1;
@@ -368,13 +389,22 @@ export class EffectSim {
   private light(cell: number): void {
     this.ink[cell] = this.shown[cell] = this.l.params.slot === COLORFUL ? hue(this.random()) : this.l.color;
     this.level[cell] = LIT;
+    this.version++;
   }
 
   private fade(by: number): void {
     for (let i = 0; i < this.level.length; i++) {
+      if (this.dark(i)) continue;
       this.shown[i] = dim(this.ink[i], this.level[i], LIT);
       this.level[i] = Math.max(0, this.level[i] - by);
+      this.version++;
     }
+  }
+
+  /** Nothing left to fade. */
+  private dark(cell: number): boolean {
+    const [r, g, b] = this.shown[cell];
+    return !this.level[cell] && !(r | g | b);
   }
 
   /** A press opens fronts to the left and right, and in Ripples up and down too. */
@@ -430,7 +460,9 @@ export class EffectSim {
 
   private twinkle(): void {
     for (let i = 0; i < this.level.length; i++) {
+      if (!this.rising[i] && this.dark(i)) continue;
       this.shown[i] = dim(this.ink[i], this.level[i], LIT);
+      this.version++;
       if (!this.rising[i]) this.level[i] = Math.max(0, this.level[i] - 1);
       else if (this.level[i] < LIT) this.level[i]++;
       else this.rising[i] = 0;
@@ -487,6 +519,8 @@ export const STRIP_LEDS = 5;
 
 /** What a strip shows: its settings, or the first `gauge` LEDs in green as the battery level. */
 export type StripShow = Strip & { gauge?: number };
+/** Whether it goes on changing by itself. */
+export const stripMoves = ({ mode }: StripShow) => mode === STRIP.wave || mode === STRIP.cycle || mode === STRIP.breathe;
 /** One LED for each fifth. Full if the level isn't known. */
 export const gaugeOf = (percent: number | null): StripShow => ({
   mode: STRIP.off,
