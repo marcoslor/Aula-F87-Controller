@@ -51,7 +51,7 @@ export default function Page() {
 
       <h2>Which keyboards does it work with?</h2>
       <p>
-        It’s made for the AULA F87 Pro and tested on one. Other versions, such as the F87 Pro V2, can have different electronics inside. If yours doesn’t
+        It’s made for the AULA F87 Pro and tested on one. More AULA keyboards are planned. Other versions of the F87, such as the F87 Pro V2, can have different electronics inside. If yours doesn’t
         show up or doesn’t behave, <a href={`${SITE.repo}/issues`}>open an issue</a>.
       </p>
 

@@ -7,7 +7,7 @@ const archivo = Archivo({ subsets: ['latin'], axes: ['wdth'], variable: '--font-
 
 export const metadata: Metadata = {
   metadataBase: new URL(SITE.url),
-  title: { default: `${SITE.name} for Mac, Windows and Linux, in your browser`, template: `%s | ${SITE.name}` },
+  title: { default: `AULA F87 Software: RGB, Keys and Macros | ${SITE.name}`, template: `%s | ${SITE.name}` },
   description: SITE.description,
   applicationName: SITE.name,
   openGraph: { type: 'website', siteName: SITE.name },

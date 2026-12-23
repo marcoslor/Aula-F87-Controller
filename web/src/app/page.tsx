@@ -8,7 +8,7 @@ const ABOUT = {
   '@context': 'https://schema.org',
   '@type': 'WebApplication',
   name: SITE.name,
-  alternateName: ['AULA F87 Pro Software', 'AULA F87 Controller'],
+  alternateName: ['AULA F87 Software', 'AULA F87 Pro Software', 'AULA F87 Controller'],
   url: SITE.url,
   description: SITE.description,
   image: `${SITE.url}/app.webp`,
