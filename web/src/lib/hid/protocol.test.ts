@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'bun:test';
 import fixture from './__fixtures__/oem.json';
-import { FACTORY_LAYERS, macroCode, parseMacroCode } from '../actions';
-import { KEYS } from '../layout';
+import { macroCode, parseMacroCode } from '../actions';
+import { MODELS } from '../models';
 import {
   STRIP,
   CMD,
@@ -167,6 +167,8 @@ describe('per-key colours', () => {
     expect(wire(packetize(CMD.setKeyColors, 0, encodeKeyColors(colors)))).toBe(tx('06-esc-r255').colors!);
   });
 });
+
+const { keys: KEYS, factory: FACTORY_LAYERS } = MODELS.f87pro;
 
 describe('key matrix', () => {
   test('all four factory layers match the OEM reset', () => {

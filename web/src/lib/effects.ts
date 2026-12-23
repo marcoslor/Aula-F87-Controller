@@ -6,9 +6,9 @@
  * which options each effect takes are the OEM's. See docs/PROTOCOL.md.
  */
 
-import { COLORFUL, DEFAULT_PALETTE, EFFECT_OFF, EFFECT_PER_KEY, STRIP, clamp, type EffectParams, type RGB, type Strip } from './hid/protocol';
+import { COLORFUL, DEFAULT_PALETTE, EFFECT_OFF, EFFECT_PER_KEY, LEVELS, STRIP, clamp, type EffectParams, type RGB, type Strip } from './hid/protocol';
 import { ANGLE, BAND, BREATH, FALL, PERIOD, RING, RISE, WHEEL } from './firmware-tables';
-import { KEYS } from './layout';
+import { F87_LAYOUT, type Layout } from './layout';
 
 export interface EffectInfo {
   id: number;
@@ -64,17 +64,58 @@ export function effectInfo(id: number): EffectInfo {
 
 // ── The key grid ────────────────────────────────────────────────────────────
 
-const N = KEYS.length;
-const COLS = 17;
+/** Six rows, by as many columns as the keyboard's matrix has. */
 const ROWS = 6;
-/** The firmware draws on a 6 by 17 grid. Row 5's letters sit one place right of their wiring. */
-const at = (row: number, col: number) => row * COLS + col;
-const CELL = KEYS.map(({ index }) => {
-  const row = index % 6;
-  const col = Math.floor(index / 6);
-  return at(row, row === 4 && col > 0 && col < 12 ? col + 1 : col);
-});
-const CELL_OF = new Map(KEYS.map((k, i) => [k.index, CELL[i]]));
+/** The middle of the board in the firmware's tables, which are for the F87's 17 columns. */
+const MIDDLE = 8;
+
+interface Grid {
+  cols: number;
+  /** The cell of each key, in the layout's order. */
+  cells: readonly number[];
+  cellOf: ReadonlyMap<number, number>;
+  /** Each cell's ring around the centre, and its place on Windmill's circle. */
+  ring: readonly number[];
+  angle: readonly number[];
+}
+
+const grids = new WeakMap<Layout, Grid>();
+/**
+ * The grid the firmware draws on. Row 5's letters sit one place right of their
+ * wiring. The F87's comes from its firmware; for the others the same tables are
+ * moved to their middle, and go on past the edge where the board is wider.
+ */
+function gridOf(layout: Layout): Grid {
+  const kept = grids.get(layout);
+  if (kept) return kept;
+  const cols = Math.max(...layout.keys.map(({ index }) => Math.floor(index / ROWS))) + 1;
+  const cells = layout.keys.map(({ index }) => {
+    const row = index % ROWS;
+    const col = Math.floor(index / ROWS);
+    return row * cols + (row === 4 && col > 0 && col < 12 ? col + 1 : col);
+  });
+  const shift = MIDDLE - (cols - 1) / 2;
+  const table = <T>(at: (row: number, col: number, past: number) => T) =>
+    Array.from({ length: ROWS * cols }, (_, i) => {
+      const col = (i % cols) + shift;
+      const near = Math.max(0, Math.min(RING[0].length - 1, col));
+      return at(Math.floor(i / cols), near, Math.abs(col - near));
+    });
+  const grid: Grid = {
+    cols,
+    cells,
+    cellOf: new Map(layout.keys.map((k, i) => [k.index, cells[i]])),
+    ring: table((row, col, past) => {
+      // Places without a key on the F87 take after their neighbour.
+      let at = col;
+      while (RING[row][at] === '-') at--;
+      return parseInt(RING[row][at], 16) + past;
+    }),
+    angle: table((row, col) => ANGLE[row * RING[0].length + col]),
+  };
+  grids.set(layout, grid);
+  return grid;
+}
 
 const HUES = 192;
 /** Two channels at a time, on the firmware's own curve rather than a straight line. */
@@ -137,11 +178,15 @@ export interface Lighting {
   params: EffectParams;
   color: RGB;
   keyColors: ReadonlyMap<number, RGB>;
+  /** Steps of brightness, off included. Five unless it says otherwise. */
+  levels?: number;
 }
 
-/** Colours are 0–1 per channel, in KEYS order: `out[i * 3 + channel]`. */
+/** Colours are 0–1 per channel, in the layout's order: `out[i * 3 + channel]`. */
 export class EffectSim {
-  readonly out = new Float32Array(N * 3);
+  readonly out: Float32Array;
+  private readonly grid: Grid;
+  private readonly cols: number;
   private effect = -1;
   private l!: Lighting;
   private seed: number;
@@ -155,42 +200,61 @@ export class EffectSim {
   /** Per cell: the light it shows, the colour it was lit in, how much is left. */
   private shown: RGB[] = [];
   private ink: RGB[] = [];
-  private level = new Uint8Array(ROWS * COLS);
-  private rising = new Uint8Array(ROWS * COLS);
+  private readonly level: Uint8Array;
+  private readonly rising: Uint8Array;
 
   private phase = 0;
   /** Fronts moving across the grid: a bit per row in each column. */
-  private left = new Uint8Array(COLS + 1);
-  private right = new Uint8Array(COLS + 1);
-  private up = new Uint8Array(COLS);
-  private down = new Uint8Array(COLS);
-  private drops = new Int8Array(COLS);
+  private readonly left: Uint8Array;
+  private readonly right: Uint8Array;
+  private readonly up: Uint8Array;
+  private readonly down: Uint8Array;
+  private readonly drops: Int8Array;
   private snake = { row: 0, col: 0, right: true, down: true };
   private pressed: number[] = [];
 
-  constructor(seed = 0) {
+  constructor(
+    private readonly layout: Layout,
+    seed = 0,
+  ) {
     this.seed = seed;
+    this.grid = gridOf(layout);
+    const cols = (this.cols = this.grid.cols);
+    this.out = new Float32Array(layout.keys.length * 3);
+    this.level = new Uint8Array(ROWS * cols);
+    this.rising = new Uint8Array(ROWS * cols);
+    this.left = new Uint8Array(cols + 1);
+    this.right = new Uint8Array(cols + 1);
+    this.up = new Uint8Array(cols);
+    this.down = new Uint8Array(cols);
+    this.drops = new Int8Array(cols);
+  }
+
+  private at(row: number, col: number): number {
+    return row * this.cols + col;
   }
 
   /** A key went down. `index` is its matrix index. */
   press(index: number): void {
-    const cell = CELL_OF.get(index);
+    const cell = this.grid.cellOf.get(index);
     if (cell !== undefined && this.pressed.length < 10) this.pressed.push(cell);
   }
 
   /** Advances by `dt` seconds and fills `out`. */
   step(dt: number, l: Lighting): Float32Array {
     this.l = l;
+    const { cells } = this.grid;
     if (l.effect !== this.effect) this.start(l.effect);
     if (l.effect === EFFECT_OFF) return this.out.fill(0);
     if (l.effect === EFFECT_PER_KEY) {
-      KEYS.forEach((k, i) => (this.shown[CELL[i]] = l.keyColors.get(k.index) ?? BLACK));
+      this.layout.keys.forEach((k, i) => (this.shown[cells[i]] = l.keyColors.get(k.index) ?? BLACK));
     } else {
       this.now += Math.min(dt, 0.5) * 1000;
       while (this.due <= this.now) this.loop();
     }
-    const bright = clamp(l.params.brightness, 0, 4) / 4;
-    for (let i = 0; i < N; i++) for (let c = 0; c < 3; c++) this.out[i * 3 + c] = (this.shown[CELL[i]][c] / 255) * bright;
+    const top = (l.levels ?? LEVELS) - 1;
+    const bright = clamp(l.params.brightness, 0, top) / top;
+    for (let i = 0; i < cells.length; i++) for (let c = 0; c < 3; c++) this.out[i * 3 + c] = (this.shown[cells[i]][c] / 255) * bright;
     return this.out;
   }
 
@@ -246,7 +310,7 @@ export class EffectSim {
     switch (this.effect) {
       case 1:
         this.phase = Math.min(this.phase + 1, RINGS);
-        return this.each((r, c) => ringAt(r, c) < this.phase && this.show(r, c, multi ? hue(ringAt(r, c) * 13) : color));
+        return this.each((r, c) => this.grid.ring[this.at(r, c)] < this.phase && this.show(r, c, multi ? hue(this.grid.ring[this.at(r, c)] * 13) : color));
       case 2:
         this.turn(turn, BREATH.length);
         // The firmware reads red and blue the wrong way round here.
@@ -260,7 +324,7 @@ export class EffectSim {
       case 15:
         this.turn(turn, WHEEL[0].length);
         return this.each((r, c) => {
-          const i = (ANGLE[at(r, c)] + this.phase) % WHEEL[0].length;
+          const i = (this.grid.angle[this.at(r, c)] + this.phase) % WHEEL[0].length;
           this.show(r, c, [WHEEL[0][i], WHEEL[1][i], WHEEL[2][i]]);
         });
       case 16:
@@ -268,7 +332,7 @@ export class EffectSim {
         return this.each((r, c) => this.show(r, c, hue(this.phase + r * 25)));
       case 17:
         this.turn(-2, HUES);
-        return this.each((r, c) => this.show(r, c, hue(this.phase + ringAt(r, c) * 13)));
+        return this.each((r, c) => this.show(r, c, hue(this.phase + this.grid.ring[this.at(r, c)] * 13)));
       case 4:
       case 7:
         return this.spread();
@@ -315,23 +379,23 @@ export class EffectSim {
 
   /** A press opens fronts to the left and right, and in Ripples up and down too. */
   private open(cell: number): void {
-    const col = cell % COLS;
-    const bit = 1 << Math.floor(cell / COLS);
+    const col = cell % this.cols;
+    const bit = 1 << Math.floor(cell / this.cols);
     for (const front of this.effect === 7 ? [this.left, this.right, this.up, this.down] : [this.left, this.right]) front[col] |= bit;
   }
 
   /** Lights every front, then moves each one key on. Up and down fronts also spread sideways. */
   private spread(): void {
     const { left, right, up, down } = this;
-    for (let c = 0; c < COLS; c++) {
+    for (let c = 0; c < this.cols; c++) {
       const lit = left[c] | right[c] | up[c] | down[c];
-      for (let r = 0; r < ROWS; r++) if ((lit >> r) & 1) this.light(at(r, c));
+      for (let r = 0; r < ROWS; r++) if ((lit >> r) & 1) this.light(this.at(r, c));
     }
     left.copyWithin(0, 1);
     right.copyWithin(1, 0);
     right[0] = 0;
-    left[COLS - 1] = right[COLS] = 0;
-    for (let c = 0; c < COLS; c++) {
+    left[this.cols - 1] = right[this.cols] = 0;
+    for (let c = 0; c < this.cols; c++) {
       up[c] >>= 1;
       down[c] = (down[c] << 1) & ((1 << ROWS) - 1);
       left[c] |= up[c] | down[c];
@@ -341,11 +405,11 @@ export class EffectSim {
 
   /** One random column starts a drop; every drop falls one row. */
   private rain(): void {
-    const col = this.random(COLS);
+    const col = this.random(this.cols);
     if (this.drops[col] < 0) this.drops[col] = 0;
-    for (let c = 0; c < COLS; c++) {
+    for (let c = 0; c < this.cols; c++) {
       if (this.drops[c] < 0) continue;
-      if (this.drops[c] < ROWS) this.light(at(this.drops[c]++, c));
+      if (this.drops[c] < ROWS) this.light(this.at(this.drops[c]++, c));
       else this.drops[c] = -1;
     }
   }
@@ -355,9 +419,9 @@ export class EffectSim {
     this.phase = (this.phase + 1) & 255;
     for (let i = 0; i < 5; i++) {
       const place = (this.random(0) + this.phase) % 132;
-      if (place % 21 >= COLS) continue;
+      if (place % 21 >= this.cols) continue;
       const color = hue(this.random());
-      const cell = at(Math.floor(place / 21), place % 21);
+      const cell = this.at(Math.floor(place / 21), place % 21);
       if (place >= 126 || this.level[cell] || this.rising[cell]) continue;
       this.rising[cell] = 1;
       this.ink[cell] = this.l.params.slot === COLORFUL ? color : this.l.color;
@@ -375,10 +439,10 @@ export class EffectSim {
 
   private slither(): void {
     const s = this.snake;
-    this.light(at(s.row, s.col));
+    this.light(this.at(s.row, s.col));
     s.col += s.right ? 1 : -1;
-    if (s.col >= 0 && s.col < COLS) return;
-    s.col = s.right ? COLS - 1 : 0;
+    if (s.col >= 0 && s.col < this.cols) return;
+    s.col = s.right ? this.cols - 1 : 0;
     s.right = !s.right;
     s.row += s.down ? 1 : -1;
     if (s.row >= 0 && s.row < ROWS) return;
@@ -387,11 +451,11 @@ export class EffectSim {
   }
 
   private each(fn: (row: number, col: number) => unknown): void {
-    for (let r = 0; r < ROWS; r++) for (let c = 0; c < COLS; c++) fn(r, c);
+    for (let r = 0; r < ROWS; r++) for (let c = 0; c < this.cols; c++) fn(r, c);
   }
 
   private show(row: number, col: number, rgb: RGB): void {
-    this.shown[at(row, col)] = rgb;
+    this.shown[this.at(row, col)] = rgb;
   }
 
   /** The firmware's generator: a 32-bit shift register, sixteen turns a number. */
@@ -406,7 +470,6 @@ export class EffectSim {
 const BLACK: RGB = [0, 0, 0];
 /** Sine's two waves cross at this column. */
 const SINE_COL = 6;
-const ringAt = (row: number, col: number) => parseInt(RING[row][col], 16);
 /** Whole milliseconds the keyboard's clock counted between two moments. */
 const ticks = (from: number, to: number) => Math.floor(to) - Math.floor(from);
 
@@ -466,7 +529,8 @@ export class StripSim {
 
 // ── Autoplay for reactive effects ───────────────────────────────────────────
 
-const PHRASE = [...'theaulakeyboardsings'].map((c) => KEYS.find((k) => k.code === `Key${c.toUpperCase()}`)!.index);
+/** Letters are wired the same way on every one of these keyboards. */
+const PHRASE = [...'theaulakeyboardsings'].map((c) => F87_LAYOUT.byCode.get(`Key${c.toUpperCase()}`)!.index);
 
 /** Seconds between presses in Flash and Ripples. */
 const GAP: Record<number, number> = { 4: 0.9, 7: 1.8 };

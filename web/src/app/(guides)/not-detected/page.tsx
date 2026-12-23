@@ -4,18 +4,18 @@ import { guide } from '../guide';
 
 export const metadata = guide(
   '/not-detected',
-  'AULA F87 Software Not Detecting Keyboard? How to Fix It',
-  'What to check when the AULA F87 or F87 Pro software doesn’t find your keyboard: the connection mode, sleep, the browser and permissions.',
+  'AULA Software Not Detecting Your Keyboard? How to Fix It',
+  'What to check when AULA F75, F87 or F99 software doesn’t find your keyboard: the connection mode, sleep, the browser and permissions.',
 );
 
 export default function Page() {
   return (
     <>
-      <h1>AULA F87 software not detecting your keyboard?</h1>
+      <h1>AULA software not detecting your keyboard?</h1>
       <p>Start at the top. The quick checks come first.</p>
 
       <h2>1. Wake it up</h2>
-      <p>A sleeping F87 Pro doesn’t answer the computer at all. Press any key on it, then try again.</p>
+      <p>A sleeping keyboard doesn’t answer the computer at all. Press any key on it, then try again.</p>
 
       <h2>2. Use the 2.4 GHz dongle</h2>
       <p>
@@ -38,10 +38,10 @@ export default function Page() {
         <li>Work and school computers can block browsers from using USB devices.</li>
       </ul>
 
-      <h2>6. Check which F87 you have</h2>
+      <h2>6. Check which keyboard you have</h2>
       <p>
-        AULA sells several keyboards under this name, and they don’t all have the same electronics inside, so software for one may not find another. The web
-        app is made for the F87 Pro. If yours still isn’t listed, <a href={`${SITE.repo}/issues`}>open an issue</a> with the exact model on its underside.
+        AULA sells different keyboards under nearly the same name, and software for one may not find another. The web app knows the F87 Pro, F87, F75 and F99, but not
+        the F75 Max, F87 Pro V2 or F99 Pro. If yours still isn’t listed, <a href={`${SITE.repo}/issues`}>open an issue</a> with the exact model on its underside.
       </p>
     </>
   );

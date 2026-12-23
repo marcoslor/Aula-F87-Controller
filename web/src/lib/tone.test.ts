@@ -1,8 +1,10 @@
 import { describe, expect, test } from 'bun:test';
 import type { RGB } from './hid/protocol';
-import { KEYS } from './layout';
-import { TARGETS, TEST_COLORS, UNMATCHED, choices, levelsFor, look, toneOf, type Match } from './tone';
+import { F87_LAYOUT } from './layout';
+import { TARGETS, UNMATCHED, choices, levelsFor, look, testColors, toneOf, type Match } from './tone';
 
+const KEYS = F87_LAYOUT.keys;
+const TEST_COLORS = testColors(F87_LAYOUT);
 const plain = toneOf(UNMATCHED);
 /** Strong green and blue LEDs behind milky switches. */
 const milky: Match = {

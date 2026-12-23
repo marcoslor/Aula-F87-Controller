@@ -1,6 +1,6 @@
 import Link from 'next/link';
-import { FACTORY_LAYERS, describe } from '@/lib/actions';
-import { KEY_BY_CODE } from '@/lib/layout';
+import { describe } from '@/lib/actions';
+import { MODELS } from '@/lib/models';
 import { guide } from '../guide';
 
 export const metadata = guide(
@@ -8,6 +8,8 @@ export const metadata = guide(
   'AULA F87 Pro Fn Shortcuts: Change Color, Effects and Modes',
   'Every AULA F87 Pro Fn shortcut: change the RGB color and effect without software, brightness, Bluetooth pairing, Mac mode, battery level and reset.',
 );
+
+const F87 = MODELS.f87pro;
 
 const GROUPS: { name: string; keys: [code: string, label: string][] }[] = [
   {
@@ -61,7 +63,7 @@ export default function Page() {
       <h1>AULA F87 Pro Fn shortcuts</h1>
       <p>
         To change the color without any software, hold Fn and press Delete. For the next effect, hold Fn and press Insert. These are the F87 Pro’s factory
-        shortcuts, and other versions can differ.
+        shortcuts, and the F87 has the same ones. There are others for the <Link href="/f75">F75</Link> and the <Link href="/f99">F99</Link>.
       </p>
       {GROUPS.map(({ name, keys }) => (
         <section key={name}>
@@ -71,7 +73,7 @@ export default function Page() {
               {keys.map(([code, label]) => (
                 <tr key={code}>
                   <th scope="row">Fn + {label}</th>
-                  <td>{describe(FACTORY_LAYERS[1].get(KEY_BY_CODE.get(code)!.index)!).name}</td>
+                  <td>{describe(F87.factory[1].get(F87.byCode.get(code)!.index)!, [], F87.strips).name}</td>
                 </tr>
               ))}
             </tbody>

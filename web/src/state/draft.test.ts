@@ -1,11 +1,13 @@
 import { expect, test } from 'bun:test';
-import { FACTORY_LAYERS, macroCode } from '@/lib/actions';
+import { macroCode } from '@/lib/actions';
 import { EFFECT_PER_KEY } from '@/lib/hid/protocol';
+import { MODELS } from '@/lib/models';
 import { SCENES } from '@/lib/scenes';
 import { UNMATCHED, toneOf } from '@/lib/tone';
 import { sceneDraft, summary, stepName, swapKeys, withLook, lookOf, assign, carryEdits, changesBetween, differences, editConfig, factoryDraft, follow, loadDraft, removeMacro, saveDraft } from './draft';
 
-const base = factoryDraft();
+const FACTORY_LAYERS = MODELS.f87pro.factory;
+const base = factoryDraft('f87pro');
 
 test('no edits, nothing to write', () => {
   expect(differences(base, { ...base })).toEqual([]);
@@ -55,7 +57,7 @@ test('only edited layers are sent, and undoing an edit clears it', () => {
 test('deleting a macro repairs the keys that used macros', () => {
   const macros = ['a', 'b', 'c'].map((name) => ({ name, events: [] }));
   const run = (macro: number) => macroCode({ macro, mode: 'count', count: 1 });
-  let d = { ...factoryDraft(macros) };
+  let d = { ...factoryDraft('f87pro', macros) };
   d = assign(d, 0, [0], run(0));
   d = assign(d, 0, [3], run(1));
   d = assign(d, 0, [9], run(2));
@@ -71,14 +73,14 @@ test('profiles survive a round trip and bad ones are refused', () => {
   d = { ...d, keyColors: new Map([[9, [1, 2, 3] as const]]), macros: [{ name: 'x', events: [{ type: 'key', code: 4, delay: 5 }] }] };
   const saved = JSON.parse(JSON.stringify(saveDraft(d)));
   expect(changesBetween(d, loadDraft(saved))).toEqual({});
-  expect(() => loadDraft({ hello: 1 })).toThrow('isn’t an F87 Pro profile');
+  expect(() => loadDraft({ hello: 1 })).toThrow('isn’t a keyboard profile');
   expect(() => loadDraft({ ...saved, config: saved.config.slice(4) })).toThrow('damaged');
 });
 
 test('edits made before connecting don’t replace what is on the keyboard', () => {
-  const assumed = factoryDraft();
+  const assumed = factoryDraft('f87pro');
   const edited = assign(editConfig(assumed, (c) => (c.effect = 7)), 0, [3], 0x29);
-  const real = assign(editConfig(factoryDraft(), (c) => (c.sleep = 60)), 1, [13], 0x01010100);
+  const real = assign(editConfig(factoryDraft('f87pro'), (c) => (c.sleep = 60)), 1, [13], 0x01010100);
   const merged = carryEdits(assumed, edited, real);
   expect([merged.config.effect, merged.config.sleep]).toEqual([7, 60]);
   expect(merged.layers[0].get(3)).toBe(0x29);
@@ -87,7 +89,7 @@ test('edits made before connecting don’t replace what is on the keyboard', () 
 });
 
 test('an Fn shortcut updates the app and leaves other unsaved edits alone', () => {
-  const start = editConfig(factoryDraft(), (c) => {
+  const start = editConfig(factoryDraft('f87pro'), (c) => {
     c.effect = 4;
     c.setEffectParams(4, { brightness: 4, speed: 2, slot: 1 });
   });
@@ -107,7 +109,7 @@ test('an Fn shortcut updates the app and leaves other unsaved edits alone', () =
 });
 
 test('an effect picked with Fn replaces an unsaved one, per-key mode included', () => {
-  const start = editConfig(factoryDraft(), (c) => (c.effect = 4));
+  const start = editConfig(factoryDraft('f87pro'), (c) => (c.effect = 4));
   const mine = editConfig(start, (c) => (c.effect = EFFECT_PER_KEY));
   const pressed = editConfig(start, (c) => (c.effect = 5));
   const s = follow({ base: start, draft: mine, past: [start], future: [] }, pressed.config);
@@ -116,14 +118,14 @@ test('an effect picked with Fn replaces an unsaved one, per-key mode included', 
 });
 
 test('with nothing unsaved, the app and the keyboard stay the same thing', () => {
-  const start = factoryDraft();
+  const start = factoryDraft('f87pro');
   const s = follow({ base: start, draft: start, past: [], future: [] }, editConfig(start, (c) => (c.effect = 5)).config);
   expect(s.draft).toBe(s.base);
   expect(s.draft.config.effect).toBe(5);
 });
 
 test('painted keys reached with Fn + Insert count as painted', () => {
-  const start = editConfig(factoryDraft(), (c) => (c.effect = 17));
+  const start = editConfig(factoryDraft('f87pro'), (c) => (c.effect = 17));
   const pressed = start.config.clone();
   pressed.bytes.set([1, 18, 0x20], 0x09);
   const s = follow({ base: start, draft: start, past: [], future: [] }, pressed);
@@ -158,10 +160,10 @@ test('steps in the history say what was done', () => {
 test('ready-made scenes are all different, and leave the keys’ jobs alone', () => {
   const tone = toneOf(UNMATCHED);
   const mine = assign(base, 0, [3], 0x29);
-  const looks = SCENES.map((s) => lookOf(sceneDraft(s, tone)));
+  const looks = SCENES.map((s) => lookOf(sceneDraft(s, tone, 'f87pro')));
   expect(new Set(looks).size).toBe(SCENES.length);
   SCENES.forEach((s, i) => {
-    const lit = withLook(mine, sceneDraft(s, tone));
+    const lit = withLook(mine, sceneDraft(s, tone, 'f87pro'));
     expect(lookOf(lit)).toBe(looks[i]);
     expect(lit.layers).toBe(mine.layers);
   });
@@ -176,7 +178,7 @@ test('swapping keys trades their jobs, and twice is back', () => {
 });
 
 test('a scene is one change to save, not one for each light', () => {
-  const lit = assign(withLook(base, sceneDraft(SCENES[0], toneOf(UNMATCHED))), 0, [3], 0x29);
+  const lit = assign(withLook(base, sceneDraft(SCENES[0], toneOf(UNMATCHED), 'f87pro')), 0, [3], 0x29);
   expect(summary(differences(base, lit))).toBe('Lighting, 1 key');
   expect(summary(differences(base, editConfig(base, (c) => (c.effect = 7))))).toBe('Ripples effect');
 });

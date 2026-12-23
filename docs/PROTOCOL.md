@@ -54,6 +54,20 @@ The OEM app applies changes in this order: matrices, macros, config, then palett
 
 An F87 Pro answers `05` with `03 00 00 00 01 0B`, and four more bytes (`01 00 00 00`). The OEM driver compares the first six with `Psd` in its `KB.ini` and won't use a keyboard that says anything else. Other AULA keyboards share the USB IDs, so the web app does the same before it writes. Checked on an F87 Pro over the dongle and Bluetooth.
 
+All of these take the commands on this page. They differ in which key has which number, how many steps of brightness there are (the F75 has ten), where their light strips are, and what their Fn layer holds. The last two bytes tell them apart:
+
+| Keyboard | Last two bytes | From |
+|----------|----------------|------|
+| F87 Pro | `01 0B` | A real one |
+| F87 Pro, cable only | `00 A9` | `KB.ini` |
+| F87 | `00 8F` | `KB.ini`, and [its firmware in an emulator](../web/test/firmware/README.md) |
+| F75 | `00 CD`, cable only `00 E1` | `KB.ini` |
+| F99 | `00 A4`, cable only `00 9A` | `KB.ini` |
+| F99 Pro | `01 58` | `KB.ini` |
+| F65 | `01 AA` | `KB.ini` |
+
+The F75's one light strip is in the config's `edge` place, and the F99's in the badge's.
+
 ### Reading the large blocks
 
 Checked on an F87 Pro over the dongle. The keyboard answers with fewer packets than the block needs, and byte 2 of its reply says how many: 36 for a matrix (504 bytes, 126 keys), 27 for per-key colours (378 bytes, three planes of 126) and 35 for the palette (490 bytes). What's missing is the unused end and the `5A A5` trailer. The config and macro blocks come back whole. With no macros, the directory is zeros.

@@ -1,17 +1,19 @@
 import { create } from 'zustand';
 import { persist, type PersistStorage, type StorageValue } from 'zustand/middleware';
 import type { LayerId } from '@/lib/actions';
-import type { ColorwayId } from '@/lib/colorways';
+import { colorwaysOf, type ColorwayId } from '@/lib/colorways';
 import { EFFECTS, effectInfo } from '@/lib/effects';
 import { HID_FILTERS, Keyboard, PARTS, interfaces, isBluetooth, transportFor, type Part, type Snapshot } from '@/lib/hid/keyboard';
-import { EFFECT_PER_KEY, LEVELS, STRIP, factoryConfig, type Config, type RGB, type Strip, type StripId } from '@/lib/hid/protocol';
+import { EFFECT_PER_KEY, LEVELS, STRIP, type Config, type RGB, type Strip, type StripId } from '@/lib/hid/protocol';
 import type { Link, LogEntry } from '@/lib/hid/transport';
-import { PAINTS, type Paint } from '@/lib/paints';
+import { DEFAULT_MODEL, MODELS, type ModelId } from '@/lib/models';
+import { paintsOf, type Paint } from '@/lib/paints';
 import { SCENES } from '@/lib/scenes';
 import { UNMATCHED, levelsFor, toneOf, type Calibration, type Match, type Tone } from '@/lib/tone';
 import {
   changesBetween,
   carryEdits,
+  carryLights,
   differences,
   draftFromSnapshot,
   editConfig,
@@ -108,7 +110,8 @@ export type Zone = 'keys' | 'paint' | 'looks' | StripId;
 /** What Board has open. */
 export type BoardView = 'settings' | 'colours' | 'setups' | 'log';
 
-interface State {
+/** What belongs to one keyboard, and is put away while another is in use. */
+interface Shelf {
   colorway: ColorwayId;
   /** Everything the keyboard stores, under a name. */
   profiles: Profile[];
@@ -118,11 +121,18 @@ interface State {
   history: Kept[];
   /** Last state known to be on the keyboard, for what it can't report itself. */
   known: SavedDraft | null;
-  /** How the LEDs look on the keyboards this person has matched, and the one in use. */
-  calibrations: Calibration[];
+  /** The matched switches in use, of `calibrations`. */
   calibration: string | null;
   /** What the test colours replaced on the keyboard, until it is back. */
   borrowed: SavedDraft | null;
+}
+
+interface State extends Shelf {
+  /** The keyboard in use: the one connected, or else the one last chosen. */
+  model: ModelId;
+  shelves: Partial<Record<ModelId, Shelf>>;
+  /** How the LEDs look on the keyboards this person has matched. */
+  calibrations: Calibration[];
   matching: Matching | null;
   removed: Removed | null;
   /** The own scene last chosen, to be able to update it after changing the lights. */
@@ -169,6 +179,8 @@ interface State {
 }
 
 interface Actions {
+  /** Changes to another keyboard. Everything made for this one is kept for when it's back. */
+  useModel(id: ModelId): void;
   setMode(mode: Mode): void;
   setColorway(id: ColorwayId): void;
   toggleRoom(dimNow: boolean): void;
@@ -282,9 +294,15 @@ const lazyStorage: PersistStorage<unknown> = {
   removeItem: (name) => localStorage.removeItem(name),
 };
 
+const SHELF = ['colorway', 'profiles', 'paints', 'looks', 'history', 'known', 'calibration', 'borrowed'] as const satisfies readonly (keyof Shelf)[];
+const newShelf = (id: ModelId): Shelf => ({ colorway: colorwaysOf(MODELS[id])[0].id, profiles: [], paints: [], looks: [], history: [], known: null, calibration: null, borrowed: null });
+/** Unsaved edits to the keyboards put away. */
+const benches = new Map<ModelId, Pick<State, 'base' | 'draft' | 'past' | 'future'>>();
+
 /** What the browser remembers: what people made, and where they were. */
 const KEPT = [
-  ...(['colorway', 'profiles', 'paints', 'looks', 'history', 'known', 'calibrations', 'calibration', 'borrowed', 'matchHint'] as const),
+  ...SHELF,
+  ...(['model', 'shelves', 'calibrations', 'matchHint'] as const),
   ...(['mode', 'zone', 'boardView', 'tool', 'size', 'brush', 'brush2'] as const),
 ] as const;
 
@@ -295,7 +313,7 @@ export const useStore = create<State & Actions>()(
         try {
           return loadDraft(get().known);
         } catch {
-          return factoryDraft();
+          return factoryDraft(get().model);
         }
       };
 
@@ -339,6 +357,17 @@ export const useStore = create<State & Actions>()(
             set({
               notice: asleep ? { kind: 'asleep', text: 'Your keyboard went to sleep. Press any key on it and this carries on.' } : null,
             });
+          const model = await keyboard.identify();
+          if (keyboard !== mine) return false;
+          if (model.id !== get().model) {
+            const { base, draft } = get();
+            get().useModel(model.id);
+            // Lighting chosen before connecting was meant for this keyboard.
+            if (!differencesNone(base, draft)) {
+              benches.delete(base.model);
+              set((s) => ({ draft: s.draft === s.base ? carryLights(draft, s.base) : s.draft }));
+            }
+          }
           const quick = transport.kind === 'bluetooth';
           const was = known();
           const snapshot: Snapshot = quick
@@ -480,22 +509,17 @@ export const useStore = create<State & Actions>()(
       };
 
       return {
-        colorway: 'sky',
-        profiles: [],
-        paints: [],
-        looks: [],
-        history: [],
-        known: null,
+        ...newShelf(DEFAULT_MODEL),
+        model: DEFAULT_MODEL,
+        shelves: {},
         calibrations: [],
-        calibration: null,
-        borrowed: null,
         matching: null,
         removed: null,
         scene: null,
         matchHint: 'new',
 
-        base: factoryDraft(),
-        draft: factoryDraft(),
+        base: factoryDraft(DEFAULT_MODEL),
+        draft: factoryDraft(DEFAULT_MODEL),
         past: [],
         future: [],
 
@@ -524,6 +548,18 @@ export const useStore = create<State & Actions>()(
           if (get().matching) void get().endMatching();
           const { removed } = get();
           set({ mode, layer: 0, removed: removed && { ...removed, shown: false }, trying: null, room: 'auto', coloring: false, selection: new Set(), hinted: NO_KEYS });
+        },
+        useModel: (id) => {
+          const s = get();
+          if (id === s.model) return;
+          stroke = null;
+          benches.set(s.model, { base: s.base, draft: s.draft, past: s.past, future: s.future });
+          const shelves = { ...s.shelves, [s.model]: Object.fromEntries(SHELF.map((k) => [k, s[k]])) as unknown as Shelf };
+          const strips = MODELS[id].strips;
+          const zone = s.zone === 'badge' || s.zone === 'edge' ? (strips[s.zone] ? s.zone : strips.badge ? 'badge' : 'edge') : s.zone;
+          set({ ...newShelf(id), ...shelves[id], model: id, shelves, zone, selection: new Set(), hinted: NO_KEYS, trying: null, layer: 0, macro: 0, scene: null, removed: null, gauge: null, wasOn: {} });
+          const then = known();
+          set(benches.get(id) ?? { base: then, draft: then, past: [], future: [] });
         },
         setColorway: (colorway) => set({ colorway }),
         toggleRoom: (dimNow) => set({ room: dimNow ? 'lit' : 'dim' }),
@@ -781,6 +817,8 @@ export const useStore = create<State & Actions>()(
         },
 
         saveProfile: (name, data) => {
+          const model = data?.model ?? DEFAULT_MODEL;
+          if (data && model !== get().model) throw new Error(`This profile is for the ${MODELS[model].name}.`);
           const id = crypto.randomUUID();
           set((s) => ({ profiles: [...s.profiles, { id, name: name ?? freeName(s.profiles, 'My keyboard'), savedAt: Date.now(), data: data ?? saveDraft(s.draft) }] }));
           // Being in a setup isn't a change to the keyboard, so there is nothing to undo.
@@ -821,13 +859,14 @@ export const useStore = create<State & Actions>()(
       onRehydrateStorage: () => (s) => {
         // A page there no longer is.
         if (s && !['settings', 'colours', 'setups', 'log'].includes(s.boardView)) useStore.setState({ boardView: 'settings' });
-        if (!s?.known) return;
+        if (!s) return;
+        let saved = factoryDraft(s.model);
         try {
-          const saved = loadDraft(s.known);
-          useStore.setState({ base: saved, draft: saved });
+          if (s.known) saved = loadDraft(s.known);
         } catch {
           useStore.setState({ known: null });
         }
+        useStore.setState({ base: saved, draft: saved });
       },
     },
   ),
@@ -850,17 +889,17 @@ function freeName(taken: readonly { name: string }[], name: string): string {
 const renamed = <T extends { id: string; name: string }>(list: T[], id: string, name: string): T[] => list.map((x) => (x.id === id ? { ...x, name } : x));
 
 /** A ready-made paint as LED levels, on the switches it's matched to. */
-const levels = new WeakMap<Tone, Map<string, ReadonlyMap<number, RGB>>>();
+const levels = new WeakMap<Tone, WeakMap<Paint, ReadonlyMap<number, RGB>>>();
 export function levelsOf(paint: Paint, tone: Tone): ReadonlyMap<number, RGB> {
-  const kept = levels.get(tone) ?? new Map<string, ReadonlyMap<number, RGB>>();
+  const kept = levels.get(tone) ?? new WeakMap<Paint, ReadonlyMap<number, RGB>>();
   levels.set(tone, kept);
-  if (!kept.has(paint.id)) kept.set(paint.id, new Map([...paint.colors].map(([key, c]) => [key, levelsFor(tone, c)])));
-  return kept.get(paint.id)!;
+  if (!kept.has(paint)) kept.set(paint, new Map([...paint.colors].map(([key, c]) => [key, levelsFor(tone, c)])));
+  return kept.get(paint)!;
 }
 
 /** Which paint a draft has: the one it says, if that's still true, or one with the same colours. */
 export function paintIn(d: Draft, paints: readonly OwnPaint[], tone: Tone): string | undefined {
-  const all = [...paints.map((p) => ({ id: p.id, colors: new Map(p.colors) as ReadonlyMap<number, RGB> })), ...PAINTS.map((p) => ({ id: p.id, colors: levelsOf(p, tone) }))];
+  const all = [...paints.map((p) => ({ id: p.id, colors: new Map(p.colors) as ReadonlyMap<number, RGB> })), ...paintsOf(MODELS[d.model]).map((p) => ({ id: p.id, colors: levelsOf(p, tone) }))];
   const same = all.filter((p) => sameColors(p.colors, d.keyColors));
   return (same.find((p) => p.id === d.paint) ?? (d.keyColors.size ? same[0] : undefined))?.id;
 }
@@ -870,7 +909,7 @@ export function lookName({ draft, paints, calibrations, calibration }: Pick<Stat
   const { effect } = draft.config;
   if (effect !== EFFECT_PER_KEY) return effectInfo(effect).name;
   const id = paintIn(draft, paints, toneOf(calibrations.find((c) => c.id === calibration) ?? UNMATCHED));
-  return [...paints, ...PAINTS].find((p) => p.id === id)?.name ?? 'Painted';
+  return [...paints, ...paintsOf(MODELS[draft.model])].find((p) => p.id === id)?.name ?? 'Painted';
 }
 
 function differencesNone(a: Draft, b: Draft): boolean {
@@ -888,7 +927,12 @@ function explain(e: unknown): string {
 
 /** Factory settings for everything the keyboard stores, keeping saved macros. */
 export function factoryReset(d: Draft): Draft {
-  return { ...factoryDraft(d.macros), config: factoryConfig() };
+  const fresh = factoryDraft(d.model, d.macros);
+  if (d.model === 'f87pro') return fresh;
+  // Only the Pro's whole block is known, so the others keep the bytes the app has no name for.
+  const config = d.config.clone();
+  config.settle(fresh.config);
+  return { ...fresh, config };
 }
 
 export { EFFECT_PER_KEY };

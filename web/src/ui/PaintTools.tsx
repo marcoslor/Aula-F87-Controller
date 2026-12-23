@@ -1,7 +1,7 @@
 'use client';
 
 import type { CSSProperties } from 'react';
-import { GROUPS } from '@/lib/layout';
+import { MODELS } from '@/lib/models';
 import { NO_KEYS, useStore, type Tool } from '@/state/store';
 import { Icon, type IconName } from './Icon';
 import { BRUSH_SIZES, paintKeys } from './paint';
@@ -15,7 +15,7 @@ const TOOLS: { id: Tool; name: string; icon: IconName }[] = [
 
 /** What touches the keys sits next to them: the tools on one side, whole groups of keys on the other. */
 export function PaintTools() {
-  const { tool, size, set } = useStore();
+  const { tool, size, set, model } = useStore();
   const last = BRUSH_SIZES.length - 1;
   return (
     <div className="paint-tools">
@@ -36,7 +36,7 @@ export function PaintTools() {
         </div>
       </div>
       <div role="group" aria-label={tool === 'eraser' ? 'Turn off a whole group' : 'Colour a whole group'} onPointerLeave={() => set({ hinted: NO_KEYS })}>
-        {GROUPS.map((g) => (
+        {MODELS[model].groups.map((g) => (
           <button
             key={g.id}
             type="button"

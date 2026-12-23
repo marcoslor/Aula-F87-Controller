@@ -9,6 +9,7 @@
     "start": "next start",
     "lint": "eslint",
     "test": "bun test",
+    "test:browser": "bun test/browser.ts",
     "capture": "bun run scripts/capture-screenshots.ts"
   },
   "dependencies": {

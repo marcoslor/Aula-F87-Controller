@@ -6,7 +6,7 @@ const s = () => useStore.getState();
 const names = (list: 'looks' | 'paints' | 'profiles') => s()[list].map((x) => x.name);
 
 beforeEach(() => {
-  const draft = factoryDraft();
+  const draft = factoryDraft('f87pro');
   useStore.setState({ base: draft, draft, past: [], future: [], looks: [], paints: [], profiles: [], removed: null, scene: null, macro: 0 });
 });
 

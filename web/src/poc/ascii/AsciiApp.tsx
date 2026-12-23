@@ -1,11 +1,11 @@
 'use client';
 
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { FACTORY_LAYERS, LAYERS, describe, type LayerId } from '@/lib/actions';
+import { LAYERS, describe, type LayerId } from '@/lib/actions';
 import { COLORWAYS } from '@/lib/colorways';
 import { effectInfo } from '@/lib/effects';
 import { COLORFUL, EFFECT_PER_KEY } from '@/lib/hid/protocol';
-import { KEYS, KEY_BY_CODE, KEY_BY_INDEX } from '@/lib/layout';
+import { MODELS } from '@/lib/models';
 import { assign, editConfig, type Draft } from '@/state/draft';
 import { useStore } from '@/state/store';
 import { useCalm } from '@/ui/hooks';
@@ -15,10 +15,14 @@ import { rgbToHex } from '@/ui/color';
 import { AsciiBoard } from './board';
 import { ascii, assignmentLine, diff, nameKeys, nameOf, read, sleepText, type Command, type Suggestion } from './command';
 
+/** This one only draws the F87 Pro. */
+const { keys: KEYS, byCode: KEY_BY_CODE, byIndex: KEY_BY_INDEX, factory: FACTORY_LAYERS } = MODELS.f87pro;
+
 const RULE = '-'.repeat(400);
 
 export function AsciiApp() {
   useSession();
+  useEffect(() => useStore.getState().useModel('f87pro'), []);
   const { draft, base, device, notice, edit, set } = useStore();
   const input = useRef<HTMLInputElement>(null);
   const [line, setLine] = useState('');

@@ -13,10 +13,13 @@
 import { ACTION_GROUPS, LAYERS, MODS, comboCode, describe, macroCode, parseMacroCode, type LayerId } from '@/lib/actions';
 import { EFFECTS, OFF, PER_KEY, effectInfo } from '@/lib/effects';
 import { COLORFUL, EFFECT_PER_KEY, MACRO_NAME_CHARS, type KeyCode, type RGB } from '@/lib/hid/protocol';
-import { BOARD_W, GROUPS, KEYS, KEY_BY_INDEX, type Key } from '@/lib/layout';
+import type { Key } from '@/lib/layout';
+import { MODELS } from '@/lib/models';
 import { typeText } from '@/lib/macro-text';
 import { assign, editConfig, type Draft } from '@/state/draft';
 import { hexToRgb, mix, rgbToHex } from '@/ui/color';
+
+const { keys: KEYS, byIndex: KEY_BY_INDEX, width: BOARD_W, groups: GROUPS } = MODELS.f87pro;
 
 export type Verb = 'write' | 'connect' | 'undo' | 'redo' | 'discard';
 

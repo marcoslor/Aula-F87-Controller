@@ -5,10 +5,9 @@ import { lookOf, withLook } from '@/state/draft';
 import { useStore } from '@/state/store';
 import { ScenePreview } from './Preview';
 import { useScenes } from './scenes';
-import { lightingOf } from './selectors';
 import { NewTile, OwnTile, Tile } from './Tile';
 
-/** All of the lighting together: the keys, the badge strip and the sides. */
+/** All of the lighting together: the keys and the strips. */
 export function Looks() {
   const { draft, edit, scene, set, addLook, useLook: take, updateLook, renameLook, deleteLook } = useStore();
   const { own, made } = useScenes();
@@ -44,7 +43,7 @@ export function Looks() {
               onClick={() => take(l.id)}
               onTry={() => withLook(draft, l.draft)}
             >
-              <ScenePreview lighting={lightingOf(l.draft)} badge={l.draft.config.strip('badge')} edge={l.draft.config.strip('edge')} seed={i + 40} />
+              <ScenePreview draft={l.draft} seed={i + 40} />
             </OwnTile>
           ))}
         </div>
@@ -56,7 +55,7 @@ export function Looks() {
         <div className="tiles-big scroll">
           {made.map((l, i) => (
             <Tile key={l.id} name={l.name} on={l === now} onClick={() => (set({ scene: null }), edit((d) => withLook(d, l.draft)))} onTry={() => withLook(draft, l.draft)}>
-              <ScenePreview lighting={lightingOf(l.draft)} badge={l.draft.config.strip('badge')} edge={l.draft.config.strip('edge')} seed={i + 60} />
+              <ScenePreview draft={l.draft} seed={i + 60} />
             </Tile>
           ))}
         </div>

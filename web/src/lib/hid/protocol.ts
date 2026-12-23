@@ -29,9 +29,6 @@ export const CMD = {
   getBattery: 0x4a,
 } as const;
 
-/** What an F87 Pro answers to `identify`: `Psd` in the OEM driver's KB.ini. */
-export const F87_PRO: readonly number[] = [0x03, 0x00, 0x00, 0x00, 0x01, 0x0b];
-
 export const CONFIG_SIZE = 128;
 export const PALETTE_SIZE = 512;
 export const MATRIX_SIZE = 512;
@@ -245,10 +242,12 @@ export const EFFECT_PER_KEY = 0x15;
 /** Colour slot value that makes an effect cycle through every colour. */
 export const COLORFUL = 7;
 export const LEVELS = 5;
+/** Some keyboards have ten steps of brightness instead of five. */
+const MAX_BRIGHTNESS = 9;
 export const MAX_EFFECT = 20;
 
 export interface EffectParams {
-  /** 0–4 */
+  /** 0–4, or 0–9 on keyboards with ten steps. */
   brightness: number;
   /** 0–4 */
   speed: number;
@@ -318,6 +317,15 @@ export class Config {
     this.bytes[CFG.perKey] = id === EFFECT_PER_KEY ? 1 : 0;
   }
 
+  /** Takes over every setting this app knows from another block, and nothing else. */
+  settle(from: Config): void {
+    this.effect = from.effect;
+    this.debounce = from.debounce;
+    this.sleep = from.sleep;
+    for (let id = 1; id <= MAX_EFFECT; id++) this.setEffectParams(id, from.effectParams(id));
+    for (const id of ['badge', 'edge'] as const) this.setStrip(id, from.strip(id));
+  }
+
   /** Milliseconds, 1–5. */
   get debounce(): number {
     return this.bytes[CFG.debounce] + 1;
@@ -344,7 +352,7 @@ export class Config {
     const at = effectOffset(id);
     const packed = this.bytes[at + 1];
     return {
-      brightness: clamp(this.bytes[at] & 0x1f, 0, 4),
+      brightness: clamp(this.bytes[at] & 0x1f, 0, MAX_BRIGHTNESS),
       speed: clamp(packed >> 4, 0, 4),
       slot: packed & 0x07,
       reverse: (this.bytes[at] & REVERSE) !== 0,
@@ -353,7 +361,7 @@ export class Config {
 
   setEffectParams(id: number, p: EffectParams): void {
     const at = effectOffset(id);
-    this.bytes[at] = clamp(p.brightness, 0, 4) | (p.reverse ? REVERSE : 0);
+    this.bytes[at] = clamp(p.brightness, 0, MAX_BRIGHTNESS) | (p.reverse ? REVERSE : 0);
     this.bytes[at + 1] = (clamp(p.speed, 0, 4) << 4) | (p.slot & 0x07);
   }
 
@@ -380,13 +388,13 @@ export class Config {
     this.bytes[CFG.tapTime] = clamp(Math.round(ms / TAP_UNIT), 0, 255);
   }
 
-  /** 0–4 */
+  /** Like an effect's. */
   get paintBrightness(): number {
-    return clamp(this.bytes[CFG.paintBrightness + this.colorGroup], 0, 4);
+    return clamp(this.bytes[CFG.paintBrightness + this.colorGroup], 0, MAX_BRIGHTNESS);
   }
 
   set paintBrightness(level: number) {
-    this.bytes[CFG.paintBrightness + this.colorGroup] = clamp(level, 0, 4);
+    this.bytes[CFG.paintBrightness + this.colorGroup] = clamp(level, 0, MAX_BRIGHTNESS);
   }
 }
 

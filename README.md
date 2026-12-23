@@ -2,9 +2,7 @@
 
 # AULA Keyboard Software
 
-**Set up your AULA F87 Pro from the browser, on Mac, Windows or Linux. No driver to install.**
-
-Made for the F87 Pro, with more AULA keyboards planned.
+**Set up your AULA F87 Pro, F87, F75 or F99 from the browser, on Mac, Windows or Linux. No driver to install.**
 
 [**Open the app**](https://aula-keyboard-software.vercel.app)
 
@@ -30,15 +28,15 @@ Made for the F87 Pro, with more AULA keyboards planned.
 | **Keys** | **Macros** |
 | <img src="docs/screenshots/keys.png" alt="Changing what keys do while Fn is held"> | <img src="docs/screenshots/macros.png" alt="A macro that types Hello, one bar for each press"> |
 
-It comes in Blue Gradient, Salt White Blue and Cool Black, to look like yours:
+Pick your keyboard and its colour, and the 3D one looks like yours. The F75 comes in Sea Salt Blue and two more, the F87s in three colours and the F99 in four:
 
-<img src="docs/screenshots/cool-black.png" width="900" alt="The Cool Black keyboard with the Aurora scene">
+<img src="docs/screenshots/f75-lit.png" width="900" alt="A Sea Salt Blue F75 in 3D, with its knob and light strip">
 
 ## Get started
 
 1. Open **[aula-keyboard-software.vercel.app](https://aula-keyboard-software.vercel.app)** in Chrome or Edge on a computer. Firefox and Safari can't talk to keyboards.
 2. Plug in the 2.4 GHz dongle, or pair the keyboard over Bluetooth. The dongle is faster.
-3. Press **Connect keyboard**, pick yours, and start changing things. Nothing reaches the keyboard until you press **Save**.
+3. Press **Connect keyboard** and pick yours. The app sees which model it is. Then start changing things. Nothing reaches the keyboard until you press **Save**.
 
 Not showing up? See [keyboard not detected](https://aula-keyboard-software.vercel.app/not-detected). On Linux, the keyboard needs [a udev rule](https://aula-keyboard-software.vercel.app/linux) first.
 
@@ -59,17 +57,18 @@ No keyboard at hand? Everything except saving works without one.
 | Windows | 🟡 Not tested |  |
 | Linux | 🟡 Not tested | Needs [a udev rule](https://aula-keyboard-software.vercel.app/linux) |
 | Firefox, Safari, phones | ❌ Not supported | They can't talk to keyboards |
-| F87 | 🔵 Soon |  |
-| F87 TK | 🔵 Soon |  |
+| **F75** | 🟡 Not tested |  |
+| **F87** | 🟡 Not tested | Tested with [its firmware](web/test/firmware/README.md), not a real one |
+| **F99** | 🟡 Not tested |  |
+| F87 TK, F65, F99 Pro | 🔵 Soon |  |
 | F87 Pro V2 | ❌ Not supported | Use [AULA HUB](https://www.aulastar.com/aula-hub/) |
-| F75, F75 Max | ❌ Not supported | Use [AULA HUB](https://www.aulastar.com/aula-hub/) |
-| F99 | ❌ Not supported | Use [AULA HUB](https://www.aulastar.com/aula-hub/) |
+| F75 Max | ❌ Not supported | Use [AULA HUB](https://www.aulastar.com/aula-hub/) |
 | F108 Pro, F108 Pro V2 | ❌ Not supported | Use [AULA HUB](https://www.aulastar.com/aula-hub/) |
 | Magnetic (HE) keyboards | ❌ Not supported | Use [AULA HUB](https://www.aulastar.com/aula-hub/) |
 
-Some other AULA keyboards show up in the browser's list because they share the F87 Pro's USB IDs. The app checks the model and won't change anything on them.
+Some other AULA keyboards show up in the browser's list because they share the same USB IDs. The app checks the model and won't change anything on them.
 
-Have an F87 or F87 TK, or tried something that isn't tested? [Tell us how it went](https://github.com/marcoslor/aula-keyboard-software/issues).
+Have an F75, F87 or F99, or tried something that isn't tested? [Tell us how it went](https://github.com/marcoslor/aula-keyboard-software/issues).
 
 ## Compared with AULA's Windows software
 
@@ -113,14 +112,14 @@ Until then, there's a [Python command line](python-cli/README.md) for lighting, 
 cd web
 bun install
 bun dev      # http://localhost:3000
-bun test
+bun test     # includes a run against AULA's own firmware, in an emulator
 ```
 
 - [`web/`](web/README.md): the app, in Next.js and three.js, using [WebHID](https://developer.mozilla.org/en-US/docs/Web/API/WebHID_API)
 - [`docs/PROTOCOL.md`](docs/PROTOCOL.md): how the keyboard talks, reverse-engineered from the official software
 - [`python-cli/`](python-cli/README.md): the Python command line
 
-Found a bug, or have a different F87? [Open an issue](https://github.com/marcoslor/aula-keyboard-software/issues).
+Found a bug, or have a different AULA? [Open an issue](https://github.com/marcoslor/aula-keyboard-software/issues).
 
 If this saved you from installing a driver, you can [buy me a coffee](https://buymeacoffee.com/marcoslor).
 

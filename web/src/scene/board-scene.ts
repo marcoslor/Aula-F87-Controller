@@ -5,21 +5,11 @@ import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment
 import type { Colorway } from '@/lib/colorways';
 import { EffectSim, GhostTyper, STRIP_LEDS, StripSim, effectInfo, type Lighting, type StripShow } from '@/lib/effects';
 import type { StripId } from '@/lib/hid/protocol';
-import { BOARD_H, BOARD_W, KEYS, KEY_BY_INDEX } from '@/lib/layout';
+import type { Layout } from '@/lib/layout';
+import { stripsOf, type Model } from '@/lib/models';
 import { light, lightOnScreen, type Tone } from '@/lib/tone';
-import {
-  CASE,
-  badgeGeometry,
-  BAR,
-  DESK,
-  PLATE_Y,
-  caseBaseGeometry,
-  caseShellGeometry,
-  caseTopGeometry,
-  lightBarGeometry,
-  keycapGeometry,
-} from './geometry';
-import { BADGE, createLegendCanvas, paintBadge, paintFronts, paintLegends, type CapLabel } from './legends';
+import { BAR, PLATE_Y, badgeGeometry, caseOf, keycapGeometry, knobGeometry, lightBarGeometry, pillGeometry, type CaseShape } from './geometry';
+import { BADGE, legendCanvas, paintBadge, paintFronts, paintLegends, type CapLabel } from './legends';
 
 /** What the board turns to show. */
 export type View = 'light' | 'color' | 'work' | 'badge' | 'edge' | 'board';
@@ -41,15 +31,13 @@ interface Pose {
 
 const whole = (yaw: number, pitch: number): Pose => ({ yaw, pitch, x: 0, z: 0, near: 1 });
 
-const POSES: Record<View, Pose> = {
+type Poses = Record<View, Pose>;
+const POSES: Omit<Poses, StripId> = {
   // Mostly from above, where an effect's pattern is easiest to follow.
   light: whole(0, 1.08),
   // Where the LEDs shine through: legends on the tops, or on the fronts (below).
   color: whole(0, 1.24),
   work: whole(0, 1.12),
-  badge: { yaw: 0, pitch: 1.2, x: 16.75 - BOARD_W / 2, z: 3.45 - BOARD_H / 2, near: 0.4 },
-  // The light bars are tucked under the shell, so this looks from low down.
-  edge: { yaw: 1.08, pitch: 0.2, x: 7.2, z: 0.5, near: 0.56 },
   board: whole(0, 0.8),
 };
 
@@ -59,10 +47,47 @@ const FRONT_POSES: Partial<Record<View, Pose>> = {
   work: whole(0, 0.98),
 };
 
+/** The badge on the F87, under Page Down. */
+const BADGE_AT = { x: 15.25 + (3 - BADGE.w) / 2, z: 3.5 + BADGE.h / 2 };
+const SLOT_W = 0.095;
+/** Words about a slot stand on whichever side of the board is nearer. */
+export const slotSide = ({ slot, width }: Model): 'left' | 'right' => (slot && slot.x < width / 2 ? 'left' : 'right');
+
+/** Where one of its light strips is. All in key units from the middle of the board. */
+interface StripPlace {
+  pose: Pose;
+  /** Its middle. */
+  at: THREE.Vector3;
+  /** Where a line to it starts: its end nearest the open space. */
+  end: THREE.Vector3;
+}
+
+/** The strips of a keyboard. Those it doesn't have get a place too, which nothing looks at. */
+function stripPlaces(model: Model, shape: CaseShape): Record<StripId, StripPlace> {
+  const { width, height, slot } = model;
+  if (slot) {
+    const at = new THREE.Vector3(slot.x - width / 2, 0, slot.y - height / 2);
+    const side = slotSide(model) === 'left' ? -1 : 1;
+    // The line runs over bare case: behind the keys, or between two rows of them.
+    const over = slot.y < 1 ? slot.y - slot.h / 2 : 1.18;
+    const place = {
+      pose: { yaw: 0, pitch: 1.2, x: at.x + (side < 0 ? 0.2 : 1.2), z: at.z + 0.4, near: 0.42 },
+      at,
+      end: new THREE.Vector3(at.x + side * SLOT_W * 0.6, 0, over - height / 2),
+    };
+    return { badge: place, edge: place };
+  }
+  const badge = new THREE.Vector3(16.75 - width / 2, 0, BADGE_AT.z - height / 2);
+  const edge = new THREE.Vector3(shape.x1 - width / 2, -0.72, (BAR.front + BAR.back) / 2 - height / 2);
+  return {
+    badge: { pose: { yaw: 0, pitch: 1.2, x: badge.x, z: 3.45 - height / 2, near: 0.4 }, at: badge, end: badge.clone().add(new THREE.Vector3(1.1, 0, -0.107)) },
+    // The light bars are tucked under the shell, so this looks from low down. Of the two, it shows the right one.
+    edge: { pose: { yaw: 1.08, pitch: 0.2, x: 7.2, z: 0.5, near: 0.56 }, at: edge, end: edge.clone().add(new THREE.Vector3(0, -0.1, -1.2)) },
+  };
+}
+
 /** The board turns about this point. */
 const MIDDLE = new THREE.Vector3(0, -0.2, 0);
-/** Its corners, for working out how far back to stand. */
-const CORNERS = [-9.6, 9.6].flatMap((x) => [-1.1, 0.5].flatMap((y) => [-3.8, 3.9].map((z) => new THREE.Vector3(x, y, z).sub(MIDDLE))));
 
 export interface SceneState {
   colorway: Colorway;
@@ -105,15 +130,47 @@ export interface SceneEvents {
 /** What lights up on its own. */
 export type Part = 'keys' | StripId;
 
-// The glow under the keys is a small texture: every LED drawn as a soft spot.
-const GLOW = { x0: -0.75, z0: -0.75, w: BOARD_W + 1.5, h: BOARD_H + 1.5, px: 8 };
-const GW = Math.round(GLOW.w * GLOW.px);
-const GH = Math.round(GLOW.h * GLOW.px);
+/** Light on a plane, as a small texture: every LED drawn as a soft spot. */
+class LightMap {
+  readonly x0: number;
+  readonly z0: number;
+  readonly w: number;
+  readonly h: number;
+  readonly texture: THREE.DataTexture;
+  private readonly sum: Float32Array;
+  // Half floats, because not every GPU can smooth between full ones.
+  private readonly half: Uint16Array<ArrayBuffer>;
+  private readonly splats: readonly Splat[];
 
-// What leaks out of the case and bounces off the desk: the same light, spread wide.
-const BOUNCE = { x0: -4, z0: -4, w: BOARD_W + 8, h: BOARD_H + 8, px: 2 };
-const BW = Math.round(BOUNCE.w * BOUNCE.px);
-const BH = Math.round(BOUNCE.h * BOUNCE.px);
+  /** Covers the board and `margin` keys around it, with `px` texels to a key. */
+  constructor(layout: Layout, margin: number, px: number, sigma: number, least: number) {
+    this.x0 = this.z0 = -margin;
+    this.w = layout.width + margin * 2;
+    this.h = layout.height + margin * 2;
+    const w = Math.round(this.w * px);
+    const h = Math.round(this.h * px);
+    this.sum = new Float32Array(w * h * 4);
+    this.half = new Uint16Array(w * h * 4);
+    this.texture = new THREE.DataTexture(this.half, w, h, THREE.RGBAFormat, THREE.HalfFloatType);
+    this.texture.minFilter = this.texture.magFilter = THREE.LinearFilter;
+    this.splats = splatsOf(layout, this, w, h, sigma, least);
+  }
+
+  /** Adds up every LED's light. */
+  cast(leds: Float32Array): void {
+    const { sum, half } = this;
+    sum.fill(0);
+    for (const { key, texel, weight } of this.splats) {
+      const l = key * 4;
+      const g = texel * 4;
+      sum[g] += leds[l] * weight;
+      sum[g + 1] += leds[l + 1] * weight;
+      sum[g + 2] += leds[l + 2] * weight;
+    }
+    for (let i = 0; i < sum.length; i++) half[i] = THREE.DataUtils.toHalfFloat(sum[i]);
+    this.texture.needsUpdate = true;
+  }
+}
 
 const TRAVEL = 0.2;
 const LIFT = 0.16;
@@ -129,18 +186,10 @@ const SLIP = 5;
 /** Keys rest down inside the opening, so only a hairline shows around them. */
 const CAP_Y = -0.15;
 const DUSK = new THREE.Color('#a9c4ff');
-/** The middle of each strip, in the scene. Of the two side bars, the one its view shows. */
-const ANCHORS: Record<StripId, THREE.Vector3> = {
-  badge: new THREE.Vector3(16.75 - BOARD_W / 2, 0, 3.5 + BADGE.h / 2 - BOARD_H / 2),
-  edge: new THREE.Vector3(CASE.x1 - BOARD_W / 2, -0.72, (BAR.front + BAR.back) / 2 - BOARD_H / 2),
-};
-/** Where a line to it starts: its end nearest the open space. */
-const ENDS: Record<StripId, THREE.Vector3> = {
-  badge: ANCHORS.badge.clone().add(new THREE.Vector3(1.1, 0, -0.107)),
-  edge: ANCHORS.edge.clone().add(new THREE.Vector3(0, -0.1, -1.2)),
-};
 const TOP = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
 const FLOOR = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0.9);
+
+type Add = (g: THREE.BufferGeometry, m: THREE.Material, x?: number, y?: number, z?: number) => THREE.Mesh;
 
 export class BoardScene {
   private readonly renderer: THREE.WebGLRenderer;
@@ -149,36 +198,36 @@ export class BoardScene {
   private readonly board = new THREE.Group();
   private readonly desk = new THREE.Group();
   private readonly raycaster = new THREE.Raycaster();
-  private readonly sim = new EffectSim();
+  private readonly sim: EffectSim;
+  private readonly shape: CaseShape;
+  private readonly places: Record<StripId, StripPlace>;
+  private readonly poses: Poses;
+  /** The board's corners, for working out how far back to stand. */
+  private readonly corners: readonly THREE.Vector3[];
   private readonly typist = new GhostTyper();
 
   private readonly caps: THREE.Mesh[] = [];
   // Two sets of legends, to fade from one to the other.
-  private readonly tops = [0, 1].map(() => new THREE.CanvasTexture(createLegendCanvas()));
-  private readonly fronts = [0, 1].map(() => new THREE.CanvasTexture(createLegendCanvas()));
+  private readonly tops: readonly THREE.CanvasTexture<HTMLCanvasElement>[];
+  private readonly fronts: readonly THREE.CanvasTexture<HTMLCanvasElement>[];
   private printing = 0;
   private readonly badgeCanvas = document.createElement('canvas');
   private readonly badgeTexture = new THREE.CanvasTexture(this.badgeCanvas);
 
-  private readonly glowData = new Float32Array(GW * GH * 4);
-  // Half floats, because not every GPU can smooth between full ones.
-  private readonly glowHalf = new Uint16Array(GW * GH * 4);
-  private readonly glowTexture = new THREE.DataTexture(this.glowHalf, GW, GH, THREE.RGBAFormat, THREE.HalfFloatType);
+  /** Under the keys. */
+  private readonly glow: LightMap;
+  /** What leaks out of the case and bounces off the desk: the same light, spread wide. */
+  private readonly bounce: LightMap;
   private readonly ledData = new Float32Array(128 * 4);
-  private readonly lit = new Float32Array(KEYS.length * 3);
+  private readonly lit = new Float32Array(128 * 3);
   private readonly ledTexture = new THREE.DataTexture(this.ledData, 128, 1, THREE.RGBAFormat, THREE.FloatType);
   /** Per key: hover, selection. */
   private readonly keyData = new Float32Array(128 * 4);
   private readonly keyTexture = new THREE.DataTexture(this.keyData, 128, 1, THREE.RGBAFormat, THREE.FloatType);
-  private readonly splats = buildSplats(GLOW, 0.34, 0.02);
-  private readonly bounceData = new Float32Array(BW * BH * 4);
-  private readonly bounceHalf = new Uint16Array(BW * BH * 4);
-  private readonly bounceTexture = new THREE.DataTexture(this.bounceHalf, BW, BH, THREE.RGBAFormat, THREE.HalfFloatType);
-  private readonly bounces = buildSplats(BOUNCE, 1.05, 0.03);
 
   private readonly uniforms = {
-    uGlow: { value: this.glowTexture },
-    uBounce: { value: this.bounceTexture },
+    uGlow: { value: null as THREE.Texture | null },
+    uBounce: { value: null as THREE.Texture | null },
     uLeak: { value: 0 },
     uEdge: { value: null as THREE.Texture | null },
     uIdle: { value: 0 },
@@ -187,9 +236,9 @@ export class BoardScene {
     uGain: { value: 1 },
     uTrans: { value: 0.3 },
     uTint: { value: 0 },
-    uTop1: { value: this.tops[1] },
-    uFront0: { value: this.fronts[0] },
-    uFront1: { value: this.fronts[1] },
+    uTop1: { value: null as THREE.Texture | null },
+    uFront0: { value: null as THREE.Texture | null },
+    uFront1: { value: null as THREE.Texture | null },
     uPrint: { value: 0 },
     uInk: { value: 0 },
     uSet: { value: 0 },
@@ -204,6 +253,9 @@ export class BoardScene {
     badge: new THREE.MeshPhysicalMaterial({ roughness: 0.25, clearcoat: 0.6 }),
     badgeStrip: new THREE.MeshBasicMaterial(),
     edgeStrip: new THREE.MeshBasicMaterial(),
+    ring: new THREE.MeshStandardMaterial({ roughness: 0.42, metalness: 0.55 }),
+    disc: new THREE.MeshPhysicalMaterial({ roughness: 0.5 }),
+    lens: new THREE.MeshPhysicalMaterial({ roughness: 0.4 }),
   };
   /** Each strip's LEDs as a small texture, smoothed along its length. */
   private readonly strips = {
@@ -215,7 +267,7 @@ export class BoardScene {
 
   private readonly key = new THREE.DirectionalLight('#ffffff', 2.4);
   private readonly fill = new THREE.HemisphereLight('#ffffff', '#ffffff', 0.6);
-  private readonly groundShadow = groundShadowMaterial();
+  private readonly groundShadow: THREE.ShaderMaterial;
 
   private state: SceneState | null = null;
   private font = 'sans-serif';
@@ -230,7 +282,7 @@ export class BoardScene {
   private hovered: number | null = null;
   private readonly held = new Set<number>();
   private readonly ghosts = new Map<number, number>();
-  private readonly capY = new Float32Array(KEYS.length).fill(CAP_Y);
+  private readonly capY = new Float32Array(128).fill(CAP_Y);
   private velocity: Pose = { yaw: 0, pitch: 0, x: 0, z: 0, near: 0 };
   private pointer: { mode: 'key' | 'lean'; x: number; y: number; last: number | null } | null = null;
   /** Where the pointer went down, until it moves: then it's a drag, not a click. */
@@ -245,7 +297,28 @@ export class BoardScene {
     private readonly canvas: HTMLCanvasElement,
     private readonly events: SceneEvents,
     private readonly calm: boolean,
+    private readonly model: Model,
   ) {
+    const { width, height } = model;
+    this.sim = new EffectSim(model);
+    const shape = (this.shape = caseOf(model));
+    this.places = stripPlaces(model, shape);
+    this.poses = { ...POSES, badge: this.places.badge.pose, edge: this.places.edge.pose };
+    this.corners = [shape.x0 - width / 2, shape.x1 - width / 2].flatMap((x) =>
+      [-1.1, 0.5].flatMap((y) => [shape.z0 - height / 2 - 0.25, shape.z1 - height / 2 + 0.25].map((z) => new THREE.Vector3(x, y, z).sub(MIDDLE))),
+    );
+    const canvases = () => [0, 1].map(() => new THREE.CanvasTexture(legendCanvas(model)));
+    this.tops = canvases();
+    this.fronts = canvases();
+    this.glow = new LightMap(model, 0.75, 8, 0.34, 0.02);
+    this.bounce = new LightMap(model, 4, 2, 1.05, 0.03);
+    this.groundShadow = groundShadowMaterial(shape, model);
+    const u = this.uniforms;
+    u.uGlow.value = this.glow.texture;
+    u.uBounce.value = this.bounce.texture;
+    u.uTop1.value = this.tops[1];
+    [u.uFront0.value, u.uFront1.value] = this.fronts;
+
     this.renderer = new THREE.WebGLRenderer({ canvas, alpha: true, antialias: true, powerPreference: 'high-performance' });
     this.renderer.toneMapping = THREE.NeutralToneMapping;
     this.renderer.shadowMap.enabled = true;
@@ -262,8 +335,7 @@ export class BoardScene {
       t.colorSpace = THREE.SRGBColorSpace;
       t.anisotropy = this.renderer.capabilities.getMaxAnisotropy();
     }
-    for (const t of [this.glowTexture, this.bounceTexture]) t.minFilter = t.magFilter = THREE.LinearFilter;
-    this.pool.uniforms.uBounce.value = this.bounceTexture;
+    this.pool.uniforms.uBounce.value = this.bounce.texture;
 
     this.patchGlow(this.materials.cap, 'cap');
     this.patchGlow(this.materials.plate, 'plate');
@@ -300,13 +372,13 @@ export class BoardScene {
     const ground = new THREE.Mesh(new THREE.PlaneGeometry(40, 28), this.groundShadow);
     ground.rotation.x = -Math.PI / 2;
     // The desk slopes away from the plane the keys are in.
-    this.desk.position.y = DESK.y;
-    this.desk.rotation.x = -Math.atan(DESK.slope);
+    this.desk.position.y = shape.desk.y;
+    this.desk.rotation.x = -Math.atan(shape.desk.slope);
     this.scene.add(this.desk);
     this.desk.add(ground);
-    const pool = new THREE.Mesh(new THREE.PlaneGeometry(BOUNCE.w, BOUNCE.h), this.pool);
+    const pool = new THREE.Mesh(new THREE.PlaneGeometry(this.bounce.w, this.bounce.h), this.pool);
     pool.rotation.x = -Math.PI / 2;
-    pool.position.set(BOUNCE.x0 + BOUNCE.w / 2 - BOARD_W / 2, 0.005, BOUNCE.z0 + BOUNCE.h / 2 - BOARD_H / 2);
+    pool.position.y = 0.005;
     pool.renderOrder = 1;
     this.desk.add(pool);
 
@@ -338,7 +410,7 @@ export class BoardScene {
     this.spill.dispose();
     this.pool.dispose();
     Object.values(this.strips).forEach((s) => s.texture.dispose());
-    [this.badgeTexture, ...this.tops, ...this.fronts, this.glowTexture, this.bounceTexture, this.ledTexture, this.keyTexture].forEach((t) => t.dispose());
+    [this.badgeTexture, ...this.tops, ...this.fronts, this.glow.texture, this.bounce.texture, this.ledTexture, this.keyTexture].forEach((t) => t.dispose());
     this.scene.environment?.dispose();
     this.renderer.dispose();
   }
@@ -364,13 +436,13 @@ export class BoardScene {
   }
 
   private poseOf({ view, colorway }: SceneState): Pose {
-    return (colorway.frontPrint && FRONT_POSES[view]) || POSES[view];
+    return (colorway.frontPrint && FRONT_POSES[view]) || this.poses[view];
   }
 
   /** A point just over the back edge of a key, in CSS pixels. */
   private above(index: number): [number, number] {
-    const k = KEY_BY_INDEX.get(index)!;
-    return this.onScreen(new THREE.Vector3(k.x + k.w / 2 - BOARD_W / 2, 0.62, k.y - BOARD_H / 2));
+    const k = this.model.byIndex.get(index)!;
+    return this.onScreen(new THREE.Vector3(k.x + k.w / 2 - this.model.width / 2, 0.62, k.y - this.model.height / 2));
   }
 
   private onScreen(at: THREE.Vector3): [number, number] {
@@ -399,49 +471,69 @@ export class BoardScene {
   // ── Building ──────────────────────────────────────────────────────────────
 
   private buildBoard(): void {
-    this.board.position.set(-BOARD_W / 2, 0, -BOARD_H / 2);
-    KEYS.forEach((key, slot) => {
-      const mesh = new THREE.Mesh(keycapGeometry(key, slot), this.materials.cap);
-      mesh.position.set(key.x + key.w / 2, CAP_Y, key.y + 0.5);
+    const { model, shape } = this;
+    this.board.position.set(-model.width / 2, 0, -model.height / 2);
+    model.keys.forEach((key, slot) => {
+      const mesh = new THREE.Mesh(keycapGeometry(key, slot, model), this.materials.cap);
+      mesh.position.set(key.x + key.w / 2, CAP_Y, key.y + key.h / 2);
       mesh.castShadow = mesh.receiveShadow = true;
       mesh.userData.index = key.index;
       this.caps.push(mesh);
       this.board.add(mesh);
     });
 
-    const add = (g: THREE.BufferGeometry, m: THREE.Material, y = 0) => {
+    const add = (g: THREE.BufferGeometry, m: THREE.Material, x = 0, y = 0, z = 0) => {
       const mesh = new THREE.Mesh(g, m);
-      mesh.position.y = y;
+      mesh.position.set(x, y, z);
       mesh.castShadow = mesh.receiveShadow = true;
       this.board.add(mesh);
       return mesh;
     };
-    add(caseTopGeometry(), this.materials.top);
-    add(caseShellGeometry(), this.materials.top);
-    add(caseBaseGeometry(), this.materials.bottom);
+    for (const g of shape.top) add(g, this.materials.top);
+    for (const g of shape.bottom) add(g, this.materials.bottom);
 
-    const plate = new THREE.PlaneGeometry(CASE.x1 - CASE.x0 - 0.3, CASE.z1 - CASE.z0 - 0.3);
+    const plate = new THREE.PlaneGeometry(shape.x1 - shape.x0 - 0.3, shape.z1 - shape.z0 - 0.3);
     plate.rotateX(-Math.PI / 2);
-    const plateMesh = add(plate, this.materials.plate);
-    plateMesh.position.set((CASE.x0 + CASE.x1) / 2, PLATE_Y, (CASE.z0 + CASE.z1) / 2);
-    plateMesh.castShadow = false;
+    add(plate, this.materials.plate, (shape.x0 + shape.x1) / 2, PLATE_Y, (shape.z0 + shape.z1) / 2).castShadow = false;
 
-    const badge = add(badgeGeometry(BADGE.w, BADGE.h), this.materials.badge);
-    badge.position.set(15.25 + (3 - BADGE.w) / 2, 0.006, 3.5 + BADGE.h / 2);
+    if (model.slot) this.buildTray(model.slot, add);
+    else this.buildF87(add);
+  }
+
+  /** What stands out on the F75 and F99: a light slot between the keys, lock lights, and a knob. */
+  private buildTray(slot: { x: number; y: number; h: number }, add: Add): void {
+    const { model, materials } = this;
+    const lens = materials[stripsOf(model)[0] === 'badge' ? 'badgeStrip' : 'edgeStrip'];
+    add(pillGeometry(SLOT_W + 0.022, slot.h + 0.022), materials.lens, slot.x, 0.003, slot.y).castShadow = false;
+    add(pillGeometry(SLOT_W, slot.h), lens, slot.x, 0.006, slot.y).castShadow = false;
+    // The receiver, kept in the back.
+    const receiver = new THREE.BoxGeometry(0.72, 0.24, 0.3);
+    add(receiver, materials.bottom, model.id === 'f99' ? 5.45 : 5.05, -0.36, this.shape.z0 - 0.02);
+    const caps = model.byCode.get('CapsLock')!;
+    add(pillGeometry(0.075, 0.16), materials.lens, -0.16, 0.004, caps.y + 0.49).castShadow = false;
+    const num = model.byCode.get('NumLock');
+    if (num) add(pillGeometry(0.16, 0.075), materials.lens, num.x + 0.5, 0.004, num.y - 0.18).castShadow = false;
+    if (!model.knob) return;
+    const { ring, cap } = knobGeometry();
+    add(ring, materials.ring, model.knob.x, 0, model.knob.y);
+    add(cap, materials.disc, model.knob.x, 0, model.knob.y).castShadow = false;
+  }
+
+  private buildF87(add: Add): void {
+    const { model, shape } = this;
+    const badge = add(badgeGeometry(BADGE.w, BADGE.h), this.materials.badge, BADGE_AT.x, 0.006, BADGE_AT.z);
     badge.castShadow = false;
-    const strip = add(badgeGeometry(1.6, 0.075), this.materials.badgeStrip);
-    strip.position.set(badge.position.x + 1.14, 0.012, badge.position.z - 0.107);
-    strip.castShadow = false;
+    add(badgeGeometry(1.6, 0.075), this.materials.badgeStrip, badge.position.x + 1.14, 0.012, badge.position.z - 0.107).castShadow = false;
 
     // The light bar in each side, and its light on the desk.
     for (const side of [-1, 1]) {
-      const x = side < 0 ? CASE.x0 : CASE.x1;
-      add(lightBarGeometry(side), this.materials.edgeStrip).castShadow = false;
+      const x = side < 0 ? shape.x0 : shape.x1;
+      add(lightBarGeometry(shape, side), this.materials.edgeStrip).castShadow = false;
 
       const pool = new THREE.Mesh(new THREE.PlaneGeometry(REACH, BAR.front - BAR.back + 3), this.spill);
       pool.rotation.x = -Math.PI / 2;
       if (side < 0) pool.scale.x = -1;
-      pool.position.set(x - BOARD_W / 2 + side * (REACH / 2 - 0.35), 0.01, (BAR.front + BAR.back) / 2 - BOARD_H / 2);
+      pool.position.set(x - model.width / 2 + side * (REACH / 2 - 0.35), 0.01, (BAR.front + BAR.back) / 2 - model.height / 2);
       pool.renderOrder = 1;
       this.desk.add(pool);
     }
@@ -449,13 +541,18 @@ export class BoardScene {
 
   /** Adds LED light to a standard material. */
   private patchGlow(material: THREE.MeshStandardMaterial, kind: 'cap' | 'plate' | 'case' | 'base'): void {
+    const { shape, glow, bounce } = this;
+    const halfW = this.model.width / 2;
+    const halfH = this.model.height / 2;
+    const bars = !this.model.slot;
+    const barAlong = `(at.z - ${(BAR.back - halfH).toFixed(3)}) / ${(BAR.front - BAR.back).toFixed(3)}`;
     material.onBeforeCompile = (shader) => {
       Object.assign(shader.uniforms, this.uniforms);
       shader.vertexShader = shader.vertexShader
         .replace(
           '#include <common>',
           `#include <common>
-          ${kind === 'cap' ? 'attribute vec3 aInfo; varying vec3 vInfo;' : ''}
+          ${kind === 'cap' ? 'attribute vec4 aInfo; varying vec4 vInfo;' : ''}
           varying vec2 vBoard;
           varying vec3 vWide;
           varying vec3 vAt;
@@ -468,13 +565,13 @@ export class BoardScene {
           ${kind === 'cap' ? 'vInfo = aInfo;' : ''}
           vec4 onBoard = modelMatrix * vec4(position, 1.0);
           vBoard = vec2(
-            (onBoard.x + ${(BOARD_W / 2 - GLOW.x0).toFixed(3)}) / ${GLOW.w.toFixed(3)},
-            (onBoard.z + ${(BOARD_H / 2 - GLOW.z0).toFixed(3)}) / ${GLOW.h.toFixed(3)}
+            (onBoard.x + ${(halfW - glow.x0).toFixed(3)}) / ${glow.w.toFixed(3)},
+            (onBoard.z + ${(halfH - glow.z0).toFixed(3)}) / ${glow.h.toFixed(3)}
           );
           vWide = vec3(
-            (onBoard.x + ${(BOARD_W / 2 - BOUNCE.x0).toFixed(3)}) / ${BOUNCE.w.toFixed(3)},
-            (onBoard.z + ${(BOARD_H / 2 - BOUNCE.z0).toFixed(3)}) / ${BOUNCE.h.toFixed(3)},
-            onBoard.y - (${DESK.y.toFixed(3)} + ${DESK.slope.toFixed(4)} * onBoard.z)
+            (onBoard.x + ${(halfW - bounce.x0).toFixed(3)}) / ${bounce.w.toFixed(3)},
+            (onBoard.z + ${(halfH - bounce.z0).toFixed(3)}) / ${bounce.h.toFixed(3)},
+            onBoard.y - (${shape.desk.y.toFixed(3)} + ${shape.desk.slope.toFixed(4)} * onBoard.z)
           );
           vAt = onBoard.xyz;
           vUp = normal.y;
@@ -485,20 +582,25 @@ export class BoardScene {
         plate: 'totalEmissiveRadiance += (texture2D(uGlow, vBoard).rgb + fromSides(vAt)) * mix(vec3(1.0), diffuseColor.rgb, 0.5) * (0.7 + 1.3 * uGain);',
         // Only the walls around the keys catch it. The outside of the case stays dark.
         case: `
-          float inside = step(abs(vAt.x), ${(BOARD_W / 2 + 0.15).toFixed(3)}) * step(abs(vAt.z), ${(BOARD_H / 2 + 0.15).toFixed(3)});
+          float inside = step(abs(vAt.x), ${(halfW + 0.15).toFixed(3)}) * step(abs(vAt.z), ${(halfH + 0.15).toFixed(3)});
           float well = inside * smoothstep(-0.02, ${PLATE_Y.toFixed(2)}, vAt.y);
           totalEmissiveRadiance += (texture2D(uGlow, vBoard).rgb + fromSides(vAt)) * diffuseColor.rgb * well * (0.35 + 0.9 * uGain);`,
         // Light gets through the case and off the desk, most of all low down.
         base: `
           float under = smoothstep(0.6, 0.05, vWide.z);
           totalEmissiveRadiance += texture2D(uBounce, vWide.xy).rgb * uGain * uLeak * (0.3 + 0.9 * under);
+${
+            bars
+              ? `
           // And the light bar shines on the plastic around it.
-          float along = (vAt.z - ${(BAR.back - BOARD_H / 2).toFixed(3)}) / ${(BAR.front - BAR.back).toFixed(3)};
-          float off = abs(vAt.y + 0.68 + 0.0514 * (${(CASE.z1 - BOARD_H / 2).toFixed(3)} - vAt.z));
+          float along = ${barAlong.replace('at.z', 'vAt.z')};
+          float off = abs(vAt.y + 0.68 + 0.0514 * (${(shape.z1 - halfH).toFixed(3)} - vAt.z));
           vec4 bar = texture2D(uEdge, vec2(along, 0.5));
-          float near = smoothstep(${(CASE.x1 - BOARD_W / 2 - 0.35).toFixed(3)}, ${(CASE.x1 - BOARD_W / 2 - 0.12).toFixed(3)}, abs(vAt.x))
+          float near = smoothstep(${(shape.x1 - halfW - 0.35).toFixed(3)}, ${(shape.x1 - halfW - 0.12).toFixed(3)}, abs(vAt.x))
             * smoothstep(-0.06, 0.04, along) * smoothstep(1.06, 0.96, along) * exp(-off * 6.0);
-          totalEmissiveRadiance += bar.rgb * bar.a * near * (0.2 + 0.35 * uGain);`,
+          totalEmissiveRadiance += bar.rgb * bar.a * near * (0.2 + 0.35 * uGain);`
+              : ''
+          }`,
         cap: `
           vec3 around = texture2D(uGlow, vBoard).rgb;
           vec3 own = texelFetch(uLeds, ivec2(int(vInfo.x + 0.5), 0), 0).rgb;
@@ -506,16 +608,17 @@ export class BoardScene {
           float edge = clamp(vInfo.z, 0.0, 1.0);
           float low = pow(1.0 - up, 1.7);
           vec3 plastic = mix(vec3(1.0), diffuseColor.rgb, 0.65);
-          totalEmissiveRadiance += around * plastic * uGain * (low * 1.25 + uTrans * (1.0 - 0.55 * up));
+          // Black plastic hardly lets any through.
+          float clear = 0.2 + 0.8 * smoothstep(0.01, 0.25, max(diffuseColor.r, max(diffuseColor.g, diffuseColor.b)));
+          totalEmissiveRadiance += around * plastic * uGain * (low * 1.25 + uTrans * (1.0 - 0.55 * up)) * clear;
           // A bright line where the cap meets the plate, washed out like a real LED up close.
           float foot = pow(1.0 - up, 9.0);
           totalEmissiveRadiance += fromSides(vAt) * plastic * low * (0.3 + 0.5 * uGain);
           totalEmissiveRadiance += mix(around, vec3(max(around.r, max(around.g, around.b))), 0.18) * uGain * foot * 0.9;
           diffuseColor.rgb *= 1.0 - 0.8 * uTint * max(own.r, max(own.g, own.b));
           totalEmissiveRadiance += own * uTint * (0.35 + 0.65 * up) * mix(vec3(1.0), diffuseColor.rgb, 0.25);
-          float row = floor((1.0 - vMapUv.y) * ${BOARD_H.toFixed(1)});
           float face = 1.0 - vInfo.y / 0.9;
-          vec2 at = vec2(vMapUv.x, 1.0 - (row + face) / ${BOARD_H.toFixed(1)});
+          vec2 at = vec2(vMapUv.x, 1.0 - (vInfo.w + face) / ${(halfH * 2).toFixed(3)});
           float print = mix(texture2D(uFront0, at).a, texture2D(uFront1, at).a, uSet);
           float front = uPrint * step(0.0, face) * smoothstep(0.55, 0.8, vFacing);
           // Blurred copies of the legend stand in for light scattering in the cap around it.
@@ -559,7 +662,7 @@ export class BoardScene {
           uniform float uGain; uniform float uTrans; uniform float uTint; uniform vec3 uMark;
           uniform sampler2D uTop1; uniform sampler2D uFront0; uniform sampler2D uFront1;
           uniform float uPrint; uniform float uInk; uniform float uSet;
-          ${kind === 'cap' ? 'varying vec3 vInfo;' : ''}
+          ${kind === 'cap' ? 'varying vec4 vInfo;' : ''}
           varying vec2 vBoard;
           varying vec3 vWide;
           varying vec3 vAt;
@@ -567,10 +670,11 @@ export class BoardScene {
           varying float vFacing;
           // The light bars shine inward too, onto the plate at both ends of the board.
           vec3 fromSides(vec3 at) {
-            float along = (at.z - ${(BAR.back - BOARD_H / 2).toFixed(3)}) / ${(BAR.front - BAR.back).toFixed(3)};
+            ${bars ? '' : 'return vec3(0.0);'}
+            float along = ${barAlong};
             vec4 bar = texture2D(uEdge, vec2(clamp(along, 0.0, 1.0), 0.5));
             float ends = smoothstep(-0.25, 0.08, along) * smoothstep(1.25, 0.92, along);
-            return bar.rgb * bar.a * ends * exp(-max(0.0, ${(BOARD_W / 2).toFixed(3)} - abs(at.x)) * 1.7);
+            return bar.rgb * bar.a * ends * exp(-max(0.0, ${halfW.toFixed(3)} - abs(at.x)) * 1.7);
           }`,
         )
         .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>\n${light}`)
@@ -599,15 +703,20 @@ export class BoardScene {
     this.materials.top.color.set(colorway.case.top);
     this.materials.bottom.color.set(colorway.case.bottom);
     this.materials.plate.color.set(colorway.case.plate);
+    this.materials.lens.color.set(colorway.case.bar);
+    if (colorway.knob) {
+      this.materials.ring.color.set(colorway.knob.ring);
+      this.materials.disc.color.set(colorway.knob.cap);
+    }
     this.dirty = true;
   }
 
   private print(set: number): void {
     const { labels, editing, colorway } = this.state!;
-    paintLegends(this.tops[set].image, colorway, this.font, labels);
+    paintLegends(this.tops[set].image, this.model, colorway, this.font, labels);
     this.tops[set].needsUpdate = true;
     if (!colorway.frontPrint) return;
-    paintFronts(this.fronts[set].image, this.font, labels, editing);
+    paintFronts(this.fronts[set].image, this.model, this.font, labels, editing);
     this.fronts[set].needsUpdate = true;
   }
 
@@ -622,7 +731,8 @@ export class BoardScene {
 
   private tick = (now: number) => {
     this.frame = requestAnimationFrame(this.tick);
-    const dt = Math.min(0.05, (now - this.previous) / 1000);
+    // A frame can be stamped earlier than the clock was read, and time must not run backwards.
+    const dt = Math.min(0.05, Math.max(0, (now - this.previous) / 1000));
     this.previous = now;
     if (!this.state) return;
 
@@ -634,7 +744,7 @@ export class BoardScene {
     this.dirty = false;
     this.renderer.render(this.scene, this.camera);
     const { view: at } = this.state;
-    if (at === 'badge' || at === 'edge') this.events.onAnchor(this.onScreen(ENDS[at]));
+    if (at === 'badge' || at === 'edge') this.events.onAnchor(this.onScreen(this.places[at].end));
   };
 
   private stepLights(dt: number): boolean {
@@ -650,7 +760,7 @@ export class BoardScene {
 
     const { tone } = this.state!;
     let changed = false;
-    for (let i = 0; i < KEYS.length; i++) {
+    for (let i = 0; i < this.model.keys.length; i++) {
       light(tone, rgb, this.lit, i * 3);
       for (let c = 0; c < 3; c++) {
         const v = this.lit[i * 3 + c];
@@ -661,35 +771,22 @@ export class BoardScene {
 
     const strips = this.stepStrips(dt);
     if (!changed) return strips;
-    this.cast(this.splats, this.glowData, this.glowHalf);
-    this.cast(this.bounces, this.bounceData, this.bounceHalf);
-    this.glowTexture.needsUpdate = this.bounceTexture.needsUpdate = true;
+    this.glow.cast(this.ledData);
+    this.bounce.cast(this.ledData);
     this.ledTexture.needsUpdate = true;
     return true;
-  }
-
-  /** Adds up every LED's light on a grid. */
-  private cast(splats: readonly Splat[], sum: Float32Array, half: Uint16Array): void {
-    sum.fill(0);
-    for (const { key, texel, weight } of splats) {
-      const l = key * 4;
-      const g = texel * 4;
-      sum[g] += this.ledData[l] * weight;
-      sum[g + 1] += this.ledData[l + 1] * weight;
-      sum[g + 2] += this.ledData[l + 2] * weight;
-    }
-    for (let i = 0; i < sum.length; i++) half[i] = THREE.DataUtils.toHalfFloat(sum[i]);
   }
 
   private stepStrips(dt: number): boolean {
     const { strips, colorway, tone, lighting } = this.state!;
     let changed = false;
-    for (const id of ['badge', 'edge'] as const) {
+    for (const id of stripsOf(this.model)) {
       const { sim, data, texture } = this.strips[id];
       const rgb = sim.step(this.calm ? dt * 0.3 : dt, strips[id], lighting);
-      // An unlit strip is a piece of plastic: grey in the badge, smoked in the case.
-      const off = OFF.set(id === 'badge' ? colorway.case.bar : SMOKE);
-      const lights = id === 'badge' ? 1 : 0.35 + 0.65 * (1 - this.room);
+      // An unlit strip is a piece of plastic: grey in the badge or its slot, smoked in the sides.
+      const flat = id === 'badge' || !!this.model.slot;
+      const off = OFF.set(flat ? colorway.case.bar : SMOKE);
+      const lights = flat ? 1 : 0.35 + 0.65 * (1 - this.room);
       for (let i = 0; i < STRIP_LEDS; i++) {
         const on = Math.min(1, Math.max(rgb[i * 3], rgb[i * 3 + 1], rgb[i * 3 + 2]) * 1.6);
         lightOnScreen(tone, rgb, this.lit, i * 3);
@@ -714,7 +811,7 @@ export class BoardScene {
       else this.ghosts.set(k, left - dt);
     }
     const { selection, hinted } = this.state!;
-    KEYS.forEach((key, i) => {
+    this.model.keys.forEach((key, i) => {
       const down = this.held.has(key.index) || this.ghosts.has(key.index);
       const selected = selection.has(key.index);
       const target = CAP_Y + (selected ? LIFT : 0) - (down ? TRAVEL : 0);
@@ -743,7 +840,7 @@ export class BoardScene {
     const moving = Math.abs(room - this.room) > 0.0005;
     this.room = room;
     const lit = 1 - room;
-    const dark = colorway.id === 'cool' ? 2.3 : 1;
+    const dark = colorway.dark ? 2.3 : 1;
     this.key.intensity = 0.1 * dark + lit * 1.75;
     this.fill.intensity = 0.08 * dark + lit * 0.3;
     this.fill.color.set('#ffffff').lerp(DUSK, room);
@@ -754,7 +851,7 @@ export class BoardScene {
     this.uniforms.uGain.value = 0.22 + room * 1.25;
     this.uniforms.uTrans.value = colorway.translucency * (0.6 + 0.6 * room);
     this.uniforms.uTint.value = approach(this.uniforms.uTint.value, tint, dt, 6);
-    this.uniforms.uMark.value.set(dim ? '#ffffff' : colorway.id === 'cool' ? '#ffffff' : '#062a5c');
+    this.uniforms.uMark.value.set(dim || colorway.dark ? '#ffffff' : '#062a5c');
     // 0: lit by the LEDs. 1: dark ink, in daylight. 2: white or dark, whichever shows.
     // Painting shows colours, so there the legends stay lit, with a floor for the unlit ones.
     const glowing = fixed && colorway.frontPrint;
@@ -834,10 +931,10 @@ export class BoardScene {
     const halfH = Math.max(30, (h - top - bottom) / 2);
     const focal = h / 2 / Math.tan(THREE.MathUtils.degToRad(this.camera.fov / 2));
     let far = 0;
-    for (const { yaw, pitch, near } of [...Object.values(POSES), ...Object.values(FRONT_POSES)]) {
+    for (const { yaw, pitch, near } of [...Object.values(this.poses), ...Object.values(FRONT_POSES)]) {
       if (near < 1) continue;
       const { toward, sideways, upward } = view(yaw, pitch);
-      for (const c of CORNERS) {
+      for (const c of this.corners) {
         const across = Math.max(Math.abs(c.dot(sideways)) / halfW, Math.abs(c.dot(upward)) / halfH);
         far = Math.max(far, across * focal + c.dot(toward));
       }
@@ -874,10 +971,14 @@ export class BoardScene {
     if (this.pick(e) !== null) return 'keys';
     const at = new THREE.Vector3();
     const { ray } = this.raycaster;
-    if (ray.intersectPlane(TOP, at) && Math.abs(at.x - ANCHORS.badge.x) < BADGE.w / 2 && Math.abs(at.z - ANCHORS.badge.z) < 0.32) return 'badge';
+    const { places, shape, model } = this;
+    const near = places.badge.at;
+    const reach = model.slot ? { x: 0.3, z: model.slot.h / 2 + 0.15 } : { x: BADGE.w / 2, z: 0.32 };
+    if (ray.intersectPlane(TOP, at) && Math.abs(at.x - near.x) < reach.x && Math.abs(at.z - near.z) < reach.z) return model.slot ? stripsOf(model)[0] : 'badge';
+    if (model.slot) return null;
     const hit = this.raycaster.intersectObject(this.board, true)[0]?.point ?? ray.intersectPlane(FLOOR, at);
-    const outside = hit ? Math.abs(hit.x) - CASE.x1 + BOARD_W / 2 : -1;
-    return hit && outside > -0.1 && outside < 2.4 && Math.abs(hit.z - ANCHORS.edge.z) < 3 ? 'edge' : null;
+    const outside = hit ? Math.abs(hit.x) - shape.x1 + model.width / 2 : -1;
+    return hit && outside > -0.1 && outside < 2.4 && Math.abs(hit.z - places.edge.at.z) < 3 ? 'edge' : null;
   }
 
   private setPart(part: Part | null, e?: PointerEvent): void {
@@ -967,7 +1068,11 @@ export class BoardScene {
 }
 
 /** A soft shadow under the case, falling away from the light. */
-function groundShadowMaterial(): THREE.ShaderMaterial {
+function groundShadowMaterial({ x0, x1, z0, z1 }: CaseShape, { width, height }: Layout): THREE.ShaderMaterial {
+  // The plane is laid flat, so its y points away from the typist.
+  const center = [(x0 + x1 - width) / 2, (height - z0 - z1) / 2];
+  const vec = (x: number, y: number) => `vec2(${x.toFixed(3)}, ${y.toFixed(3)})`;
+  const half = [(x1 - x0) / 2 - 0.145, (z1 - z0) / 2 - 0.11];
   return new THREE.ShaderMaterial({
     transparent: true,
     depthWrite: false,
@@ -981,8 +1086,8 @@ function groundShadowMaterial(): THREE.ShaderMaterial {
         return length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - r;
       }
       void main() {
-        float contact = 1.0 - smoothstep(-0.5, 0.45, box(vAt - vec2(0.05, -0.12), vec2(9.4, 3.45), 0.6));
-        float thrown = 1.0 - smoothstep(-1.6, 1.9, box(vAt - vec2(0.55, -0.6), vec2(9.4, 3.5), 1.4));
+        float contact = 1.0 - smoothstep(-0.5, 0.45, box(vAt - ${vec(center[0] + 0.05, center[1] - 0.06)}, ${vec(half[0], half[1])}, 0.6));
+        float thrown = 1.0 - smoothstep(-1.6, 1.9, box(vAt - ${vec(center[0] + 0.55, center[1] - 0.54)}, ${vec(half[0], half[1] + 0.05)}, 1.4));
         gl_FragColor = vec4(0.0, 0.02, 0.06, uOpacity * max(contact, thrown * 0.75));
       }`,
   });
@@ -1061,17 +1166,14 @@ interface Splat {
 }
 
 /** How much each LED adds to each texel of a grid laid over the board. */
-function buildSplats(grid: typeof GLOW, sigma: number, least: number): Splat[] {
+function splatsOf(layout: Layout, grid: Pick<LightMap, 'x0' | 'z0' | 'w' | 'h'>, w: number, h: number, sigma: number, least: number): Splat[] {
   const out: Splat[] = [];
-  const w = Math.round(grid.w * grid.px);
-  const h = Math.round(grid.h * grid.px);
   // Wide spots overlap, so they add up to about one where every LED is on.
   const scale = Math.min(1, 1 / (2 * Math.PI * sigma * sigma));
-  KEYS.forEach((key, i) => {
-    const k = KEY_BY_INDEX.get(key.index)!;
-    const cx = k.x + k.w / 2;
+  layout.keys.forEach((key, i) => {
+    const cx = key.x + key.w / 2;
     // LEDs face the typist, so the pool of light sits toward the front.
-    const cz = k.y + 0.76;
+    const cz = key.y + key.h / 2 + 0.26;
     for (let y = 0; y < h; y++) {
       for (let x = 0; x < w; x++) {
         const dx = grid.x0 + ((x + 0.5) / w) * grid.w - cx;

@@ -5,8 +5,9 @@ import { LAYERS, describe } from '@/lib/actions';
 import { COLORWAYS } from '@/lib/colorways';
 import { EFFECT_OFF, STRIP, type StripId } from '@/lib/hid/protocol';
 import { gaugeOf } from '@/lib/effects';
-import { KEYS, KEY_BY_CODE, KEY_BY_INDEX, type Key } from '@/lib/layout';
-import { NO_STRIP, TEST_COLORS, TEST_EFFECT, targetAt } from '@/lib/tone';
+import type { Key } from '@/lib/layout';
+import { MODELS, type Model, type ModelId } from '@/lib/models';
+import { NO_STRIP, TEST_EFFECT, targetAt, testColors } from '@/lib/tone';
 import { BoardScene, type Part, type SceneEvents, type SceneState, type View } from '@/scene/board-scene';
 import { swapKeys } from '@/state/draft';
 import { NO_KEYS, isPainting, useStore, type Mode, type Zone } from '@/state/store';
@@ -24,13 +25,16 @@ const viewOf = (mode: Mode, zone: Zone, coloring: boolean, painting: boolean): V
   painting ? 'work' : mode !== 'light' ? VIEWS[mode] : zone === 'badge' || zone === 'edge' ? zone : coloring ? 'color' : 'light';
 
 /** What the keyboard shows while its colours are matched. */
-const TEST_LIGHTING = { effect: TEST_EFFECT, params: { brightness: 4, speed: 2, slot: 0 }, color: [255, 255, 255] as const, keyColors: TEST_COLORS };
+const testLighting = (model: Model) => ({ effect: TEST_EFFECT, params: { brightness: 4, speed: 2, slot: 0 }, color: [255, 255, 255] as const, keyColors: testColors(model) });
 
-const MATCH_KEYS = MATCH_STEPS.map(({ target }) => new Set(KEYS.filter((k) => targetAt(k.index) === target || (target === 'violet' && targetAt(k.index) === 'grey')).map((k) => k.index)));
+const matchKeys = (model: Model, step: number): ReadonlySet<number> => {
+  const { target } = MATCH_STEPS[step];
+  return new Set(model.keys.map((k) => k.index).filter((i) => targetAt(model, i) === target || (target === 'violet' && targetAt(model, i) === 'grey')));
+};
 
 /** Keys in Paint take colour; in Keys and Macros they are selected. */
 const partOf = (zone: Zone): Part | null => (zone === 'paint' ? 'keys' : zone === 'looks' ? null : zone);
-const PART_NAMES: Record<Part, string> = { keys: 'Keys', badge: 'Badge strip', edge: 'Side lights' };
+const partName = (model: Model, part: Part) => (part === 'keys' ? 'Keys' : model.strips[part]);
 
 /** A key picked up in Keys, and the one it's over. */
 let carried: { from: number; to: number | null } | null = null;
@@ -39,7 +43,7 @@ const events: Omit<SceneEvents, 'onHover' | 'onPartHover'> = {
   onKeyDown(index, add) {
     const s = useStore.getState();
     if (s.matching) {
-      const step = MATCH_STEPS.findIndex((m) => m.target === targetAt(index));
+      const step = MATCH_STEPS.findIndex((m) => m.target === targetAt(MODELS[s.model], index));
       openStep(step < 0 ? MATCH_STEPS.length - 1 : step);
     } else if (isPainting(s)) {
       if (s.tool === 'picker') pickKey(index);
@@ -87,6 +91,7 @@ export function Board({ dim, insets }: { dim: boolean; insets: SceneState['inset
   const [part, setPart] = useState<{ id: Part; x: number; y: number } | null>(null);
   const { colorway, mode, zone, coloring, draft: own, trying, tool, size, selection, hinted, layer, notice, matching, gauge, device } = useStore();
   const testing = matching !== null;
+  const model = MODELS[own.model];
   // Whatever is pointed at plays here first.
   const draft = trying ?? own;
   const painting = useStore(isPainting) && !testing;
@@ -96,14 +101,14 @@ export function Board({ dim, insets }: { dim: boolean; insets: SceneState['inset
   const view = testing ? 'light' : viewOf(mode, asleep ? 'keys' : zone, coloring, painting);
 
   // Which keys to compare with.
-  const compared = useMemo(() => (matching ? MATCH_KEYS[matching.step] : NO_KEYS), [matching]);
+  const compared = useMemo(() => (matching ? matchKeys(model, matching.step) : NO_KEYS), [matching, model]);
 
-  const brushed = useMemo(() => (painting && hover && tool !== 'picker' && size ? new Set(underBrush(hover.key, size)) : null), [painting, hover, tool, size]);
+  const brushed = useMemo(() => (painting && hover && tool !== 'picker' && size ? new Set(underBrush(model, hover.key, size)) : null), [painting, hover, tool, size, model]);
 
   const labels = useMemo(() => (mode === 'keys' || mode === 'macros' ? layerLabels(draft, layer) : null), [mode, draft, layer]);
   const lighting = useMemo(
-    () => (testing && !asleep ? TEST_LIGHTING : lightingOf(draft, asleep ? EFFECT_OFF : undefined)),
-    [draft, asleep, testing],
+    () => (testing && !asleep ? testLighting(model) : lightingOf(draft, asleep ? EFFECT_OFF : undefined)),
+    [draft, asleep, testing, model],
   );
 
   useEffect(() => {
@@ -115,6 +120,7 @@ export function Board({ dim, insets }: { dim: boolean; insets: SceneState['inset
         onPartHover: (id, [x, y]) => setPart(id && { id, x, y }),
       },
       calm,
+      model,
     );
     scene.current = s;
     const font = getComputedStyle(document.documentElement).getPropertyValue('--font-archivo');
@@ -123,7 +129,7 @@ export function Board({ dim, insets }: { dim: boolean; insets: SceneState['inset
     const down = (e: globalThis.KeyboardEvent) => press(e, true);
     const up = (e: globalThis.KeyboardEvent) => press(e, false);
     const press = (e: globalThis.KeyboardEvent, isDown: boolean) => {
-      const key = KEY_BY_CODE.get(e.code);
+      const key = model.byCode.get(e.code);
       if (key && !e.repeat) s.press(key.index, isDown);
     };
     const release = () => s.releaseAll();
@@ -137,7 +143,7 @@ export function Board({ dim, insets }: { dim: boolean; insets: SceneState['inset
       scene.current = null;
       s.dispose();
     };
-  }, [calm]);
+  }, [calm, model]);
 
   useEffect(() => {
     const stripOf = (id: StripId) => (testing ? NO_STRIP : { ...draft.config.strip(id), ...(asleep && { mode: STRIP.off }) });
@@ -157,7 +163,7 @@ export function Board({ dim, insets }: { dim: boolean; insets: SceneState['inset
       tint: !painting ? 0 : COLORWAYS[colorway].frontPrint ? 0.25 : 0.75,
       insets,
     });
-  }, [colorway, dim, mode, view, lighting, tone, testing, draft, selection, hinted, brushed, compared, asleep, labels, insets, calm, painting, gauge, device.battery]);
+  }, [colorway, dim, mode, view, lighting, tone, testing, draft, selection, hinted, brushed, compared, asleep, labels, insets, calm, painting, gauge, device.battery, model]);
 
   // The cap says what the key does. When that isn't its own name, this adds which key it is.
   const label = hover && labels?.get(hover.key);
@@ -169,12 +175,12 @@ export function Board({ dim, insets }: { dim: boolean; insets: SceneState['inset
       {hover && label && (
         <p key={hover.key} className="key-tag" style={{ left: hover.x, top: hover.y }} aria-hidden>
           {layer ? `${LAYERS[layer].name} + ` : ''}
-          {keyName(hover.key)}
+          {keyName(model.id, hover.key)}
         </p>
       )}
       {other && (
         <p className="key-tag" style={{ left: other.x, top: other.y - 14 }} aria-hidden>
-          {PART_NAMES[other.id]}
+          {partName(model, other.id)}
         </p>
       )}
       {editable && <KeyGrid />}
@@ -185,18 +191,19 @@ export function Board({ dim, insets }: { dim: boolean; insets: SceneState['inset
 /** The same keys as real buttons, for keyboards and screen readers. */
 function KeyGrid() {
   const { mode, draft, layer, selection } = useStore();
-  const focus = [...selection][0] ?? KEYS[0].index;
+  const model = MODELS[draft.model];
+  const focus = [...selection][0] ?? model.keys[0].index;
 
   const move = (e: KeyboardEvent, from: Key) => {
     const dir = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[e.key];
     if (!dir) return;
     e.preventDefault();
-    const to = nearest(from, dir[0], dir[1]);
+    const to = nearest(model.keys, from, dir[0], dir[1]);
     if (to) document.getElementById(`key-${to.index}`)?.focus();
   };
   return (
     <div className="key-grid" role="group" aria-label="Keys. Arrow keys move between them">
-      {KEYS.map((k) => (
+      {model.keys.map((k) => (
         <button
           key={k.index}
           id={`key-${k.index}`}
@@ -210,18 +217,18 @@ function KeyGrid() {
           }}
         >
           {k.name}
-          {mode === 'keys' && `: ${describe(draft.layers[layer].get(k.index) ?? 0, draft.macros).name}`}
+          {mode === 'keys' && `: ${describe(draft.layers[layer].get(k.index) ?? 0, draft.macros, model.strips).name}`}
         </button>
       ))}
     </div>
   );
 }
 
-function nearest(from: Key, dx: number, dy: number): Key | undefined {
+function nearest(keys: readonly Key[], from: Key, dx: number, dy: number): Key | undefined {
   const center = (k: Key) => k.x + k.w / 2;
-  const row = KEYS.filter((k) =>
-    dx ? k.y === from.y && Math.sign(k.x - from.x) === dx : Math.sign(k.y - from.y) === dy,
-  );
+  // Keys can stand a little lower than their row.
+  const down = (k: Key) => (Math.abs(k.y - from.y) < 0.5 ? 0 : k.y - from.y);
+  const row = keys.filter((k) => (dx ? !down(k) && Math.sign(k.x - from.x) === dx : Math.sign(down(k)) === dy));
   return row.sort(
     (a, b) =>
       Math.abs(a.y - from.y) * 100 + Math.abs(center(a) - center(from)) -
@@ -229,4 +236,4 @@ function nearest(from: Key, dx: number, dy: number): Key | undefined {
   )[0];
 }
 
-export const keyName = (index: number) => KEY_BY_INDEX.get(index)?.name ?? '';
+export const keyName = (model: ModelId, index: number) => MODELS[model].byIndex.get(index)?.name ?? '';

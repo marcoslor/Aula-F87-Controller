@@ -3,16 +3,19 @@
 import { useEffect, useRef } from 'react';
 import { EffectSim, GhostTyper, STRIP_LEDS, StripSim, effectInfo, type Lighting, type StripShow } from '@/lib/effects';
 import type { RGB } from '@/lib/hid/protocol';
-import { BOARD_H, BOARD_W, KEYS } from '@/lib/layout';
+import type { Layout } from '@/lib/layout';
+import { MODELS, type ModelId } from '@/lib/models';
 import { lightOnScreen, type Tone } from '@/lib/tone';
+import type { Draft } from '@/state/draft';
 import { useCalm } from './hooks';
+import { lightingOf } from './selectors';
 import { useTone } from './tone';
 
 /** Every preview shares one animation loop. */
 const running = new Set<(dt: number) => void>();
 let last = 0;
 function loop(now: number) {
-  const dt = Math.min(0.05, (now - last) / 1000);
+  const dt = Math.min(0.05, Math.max(0, (now - last) / 1000));
   last = now;
   running.forEach((draw) => draw(dt));
   if (running.size) requestAnimationFrame(loop);
@@ -27,13 +30,15 @@ function animate(draw: (dt: number) => void) {
 }
 
 /** An LED in the dark: never quite black, so the shape stays visible. */
-const seen = new Float32Array(KEYS.length * 3);
+const one = new Float32Array(3);
+const seen = new Float32Array(3);
 const led = (tone: Tone, rgb: Float32Array, i: number) => {
-  lightOnScreen(tone, rgb, seen, i * 3);
-  return `rgb(${30 + seen[i * 3] * 225} ${34 + seen[i * 3 + 1] * 221} ${46 + seen[i * 3 + 2] * 209})`;
+  for (let c = 0; c < 3; c++) one[c] = rgb[i * 3 + c];
+  lightOnScreen(tone, one, seen);
+  return `rgb(${30 + seen[0] * 225} ${34 + seen[1] * 221} ${46 + seen[2] * 209})`;
 };
 
-function useDrawing<T>(value: T, start: () => (ctx: CanvasRenderingContext2D, value: T, dt: number) => void) {
+function useDrawing<T>(model: ModelId | null, value: T, start: () => (ctx: CanvasRenderingContext2D, value: T, dt: number) => void) {
   const canvas = useRef<HTMLCanvasElement>(null);
   const current = useRef(value);
   const begin = useRef(start);
@@ -43,6 +48,7 @@ function useDrawing<T>(value: T, start: () => (ctx: CanvasRenderingContext2D, va
 
   useEffect(() => {
     current.current = value;
+    begin.current = start;
   });
   useEffect(() => {
     const ctx = canvas.current!.getContext('2d')!;
@@ -50,19 +56,26 @@ function useDrawing<T>(value: T, start: () => (ctx: CanvasRenderingContext2D, va
     for (let i = 0; i < 45; i++) paint(ctx, current.current, 0.033);
     if (calm) return;
     return animate((dt) => paint(ctx, current.current, dt));
-  }, [calm, still]);
+  }, [calm, still, model]);
   return canvas;
 }
 
 /** What each cell of a small picture of the board shows: the key there, or the nearest. */
 const COLS = 19;
 const ROWS = 6;
-const CELLS = Array.from({ length: COLS * ROWS }, (_, i) => {
-  const x = ((i % COLS) + 0.5) * (BOARD_W / COLS);
-  const y = Math.floor(i / COLS);
-  const off = KEYS.map((k) => Math.max(0, k.x - x, x - k.x - k.w) + Math.abs(k.y - y) * 1.5);
-  return off.indexOf(Math.min(...off));
-});
+const cells = new WeakMap<Layout, readonly number[]>();
+function cellsOf(layout: Layout): readonly number[] {
+  const kept = cells.get(layout);
+  if (kept) return kept;
+  const made = Array.from({ length: COLS * ROWS }, (_, i) => {
+    const x = ((i % COLS) + 0.5) * (layout.width / COLS);
+    const row = Math.floor(i / COLS);
+    const off = layout.keys.map((k) => Math.max(0, k.x - x, x - k.x - k.w) + Math.max(0, k.row - row, row - k.row - k.h + 1) * 1.5);
+    return off.indexOf(Math.min(...off));
+  });
+  cells.set(layout, made);
+  return made;
+}
 /** Unlit letters still have to be read. */
 const FLOOR = [84, 100, 122];
 const cell = new Float32Array(3);
@@ -85,10 +98,10 @@ function glowCell(image: ImageData, i: number, tone: Tone, rgb: ArrayLike<number
 }
 
 /** An effect as a small blurred picture, to shine through letters or, with `glow`, around something. */
-export function EffectLight({ lighting, seed, glow }: { lighting: Lighting; seed: number; glow?: boolean }) {
+export function EffectLight({ model, lighting, seed, glow }: { model: ModelId; lighting: Lighting; seed: number; glow?: boolean }) {
   const fill = glow ? glowCell : fillCell;
-  const canvas = useDrawing({ l: lighting, tone: useTone() }, () => {
-    const sim = new EffectSim(seed * 7919);
+  const canvas = useDrawing(model, { l: lighting, tone: useTone() }, () => {
+    const sim = new EffectSim(MODELS[model], seed * 7919);
     const typist = new GhostTyper(seed);
     return (ctx, { l, tone }, dt) => {
       if (effectInfo(l.effect).reactive) {
@@ -97,7 +110,7 @@ export function EffectLight({ lighting, seed, glow }: { lighting: Lighting; seed
       }
       const rgb = sim.step(dt, l);
       const image = ctx.createImageData(COLS, ROWS);
-      CELLS.forEach((key, i) => fill(image, i, tone, rgb, key));
+      cellsOf(MODELS[model]).forEach((key, i) => fill(image, i, tone, rgb, key));
       ctx.putImageData(image, 0, 0);
     };
   });
@@ -105,22 +118,23 @@ export function EffectLight({ lighting, seed, glow }: { lighting: Lighting; seed
 }
 
 /** The same for paint, as LED levels. */
-export function PaintLight({ colors }: { colors: ReadonlyMap<number, RGB> }) {
+export function PaintLight({ model, colors }: { model: ModelId; colors: ReadonlyMap<number, RGB> }) {
   const canvas = useRef<HTMLCanvasElement>(null);
   const tone = useTone();
   useEffect(() => {
     const ctx = canvas.current!.getContext('2d')!;
     const image = ctx.createImageData(COLS, ROWS);
-    CELLS.forEach((key, i) => fillCell(image, i, tone, (colors.get(KEYS[key].index) ?? [0, 0, 0]).map((c) => c / 255), 0));
+    const { keys } = MODELS[model];
+    cellsOf(MODELS[model]).forEach((key, i) => fillCell(image, i, tone, (colors.get(keys[key].index) ?? [0, 0, 0]).map((c) => c / 255), 0));
     ctx.putImageData(image, 0, 0);
-  }, [colors, tone]);
+  }, [model, colors, tone]);
   return <canvas ref={canvas} width={COLS} height={ROWS} aria-hidden />;
 }
 
 /** The same for a strip. */
 export function StripLight({ strip, glow }: { strip: StripShow; glow?: boolean }) {
   const fill = glow ? glowCell : fillCell;
-  const canvas = useDrawing({ s: strip, tone: useTone() }, () => {
+  const canvas = useDrawing(null, { s: strip, tone: useTone() }, () => {
     const sim = new StripSim();
     return (ctx, { s, tone }, dt) => {
       const rgb = sim.step(dt, s);
@@ -134,20 +148,23 @@ export function StripLight({ strip, glow }: { strip: StripShow; glow?: boolean }
 
 const PIC_W = 288;
 const PIC_H = 120;
-/** Pixels between one light and the next. */
-const PITCH = 14.8;
-const DOT = 9.6;
+/** Room for the glow around the lights. */
+const PIC_RIM = 9;
 
 /** The board in the dark: one dot of light per key, as long as the key is wide, and the glow around them. */
-function drawDots(ctx: CanvasRenderingContext2D, color: (key: number) => string) {
+function drawDots(ctx: CanvasRenderingContext2D, { keys, width, height }: Layout, color: (key: number) => string) {
+  // Pixels between one light and the next.
+  const pitch = Math.min((PIC_W - 2 * PIC_RIM) / width, (PIC_H - 2 * PIC_RIM) / height);
+  const dot = pitch * 0.65;
+  const inset = (pitch - dot) / 2;
   ctx.fillStyle = '#000';
   ctx.fillRect(0, 0, PIC_W, PIC_H);
-  const x0 = (PIC_W - BOARD_W * PITCH) / 2;
-  const y0 = (PIC_H - BOARD_H * PITCH) / 2;
-  const dots = () => KEYS.forEach((k, i) => {
+  const x0 = (PIC_W - width * pitch) / 2;
+  const y0 = (PIC_H - height * pitch) / 2;
+  const dots = () => keys.forEach((k, i) => {
     ctx.fillStyle = color(i);
     ctx.beginPath();
-    ctx.roundRect(x0 + k.x * PITCH + (PITCH - DOT) / 2, y0 + k.y * PITCH + (PITCH - DOT) / 2, (k.w - 1) * PITCH + DOT, DOT, DOT / 2);
+    ctx.roundRect(x0 + k.x * pitch + inset, y0 + k.y * pitch + inset, (k.w - 1) * pitch + dot, (k.h - 1) * pitch + dot, dot / 2);
     ctx.fill();
   });
   dots();
@@ -159,9 +176,9 @@ function drawDots(ctx: CanvasRenderingContext2D, color: (key: number) => string)
 }
 
 /** The board running one effect. */
-export function EffectPreview({ lighting, seed }: { lighting: Lighting; seed: number }) {
-  const canvas = useDrawing({ l: lighting, tone: useTone() }, () => {
-    const sim = new EffectSim(seed * 7919);
+export function EffectPreview({ model, lighting, seed }: { model: ModelId; lighting: Lighting; seed: number }) {
+  const canvas = useDrawing(model, { l: lighting, tone: useTone() }, () => {
+    const sim = new EffectSim(MODELS[model], seed * 7919);
     const typist = new GhostTyper(seed);
     return (ctx, { l, tone }, dt) => {
       if (effectInfo(l.effect).reactive) {
@@ -169,33 +186,35 @@ export function EffectPreview({ lighting, seed }: { lighting: Lighting; seed: nu
         if (key !== null) sim.press(key);
       }
       const rgb = sim.step(dt, l);
-      drawDots(ctx, (i) => led(tone, rgb, i));
+      drawDots(ctx, MODELS[model], (i) => led(tone, rgb, i));
     };
   });
   return <canvas ref={canvas} width={PIC_W} height={PIC_H} aria-hidden />;
 }
 
 /** The board in still colours, as LED levels. Drawn only when they change, as there can be dozens. */
-export function PaintPreview({ colors }: { colors: ReadonlyMap<number, RGB> }) {
+export function PaintPreview({ model, colors }: { model: ModelId; colors: ReadonlyMap<number, RGB> }) {
   const canvas = useRef<HTMLCanvasElement>(null);
   const tone = useTone();
   useEffect(() => {
-    const one = new Float32Array(3);
+    const layout = MODELS[model];
+    const rgb = new Float32Array(3);
     drawDots(
       canvas.current!.getContext('2d')!,
+      layout,
       (i) => {
-        const c = colors.get(KEYS[i].index);
-        for (let n = 0; n < 3; n++) one[n] = c ? c[n] / 255 : 0;
-        return led(tone, one, 0);
+        const c = colors.get(layout.keys[i].index);
+        for (let n = 0; n < 3; n++) rgb[n] = c ? c[n] / 255 : 0;
+        return led(tone, rgb, 0);
       },
     );
-  }, [colors, tone]);
+  }, [model, colors, tone]);
   return <canvas ref={canvas} width={PIC_W} height={PIC_H} aria-hidden />;
 }
 
 /** A light strip's five LEDs, running one mode. */
 export function StripPreview({ strip }: { strip: StripShow }) {
-  const canvas = useDrawing({ s: strip, tone: useTone() }, () => {
+  const canvas = useDrawing(null, { s: strip, tone: useTone() }, () => {
     const sim = new StripSim();
     return (ctx, { s, tone }, dt) => {
       const rgb = sim.step(dt, s);
@@ -210,20 +229,27 @@ export function StripPreview({ strip }: { strip: StripShow }) {
   return <canvas ref={canvas} width={200} height={20} aria-hidden />;
 }
 
-/** Pixels per key in a small keyboard, and the case around the keys. */
-const SCALE = 24;
+/** The case around the keys, in small, and room for side lights to shine past it. */
 const RIM = 14;
-/** Room for the side lights to shine past the case. */
 const SPILL = 16;
-const SCENE_W = BOARD_W * SCALE + 2 * (RIM + SPILL);
-const SCENE_H = BOARD_H * SCALE + 2 * RIM;
+const SCENE_W = 498;
+const SCENE_H = 172;
+/** The case with the room lights off, and its strips when they are. */
+const CASE = '#4a5462';
+const DARK = '#1e222e';
 
-/** The whole keyboard, small: the keys, the strip on its badge and the light from its sides. */
-export function ScenePreview({ lighting, badge, edge, seed }: { lighting: Lighting; badge: StripShow; edge: StripShow; seed: number }) {
-  const canvas = useDrawing({ l: lighting, badge, edge, tone: useTone() }, () => {
-    const sim = new EffectSim(seed * 7919);
+/** The whole keyboard, small: its keys, its light strips and its knob. */
+export function ScenePreview({ draft, seed }: { draft: Draft; seed: number }) {
+  const { badge, edge } = { badge: draft.config.strip('badge'), edge: draft.config.strip('edge') };
+  const canvas = useDrawing(draft.model, { l: lightingOf(draft), badge, edge, tone: useTone() }, () => {
+    const model = MODELS[draft.model];
+    const sim = new EffectSim(model, seed * 7919);
     const typist = new GhostTyper(seed);
     const strips = [new StripSim(), new StripSim()];
+    const scale = Math.min((SCENE_W - 2 * (RIM + SPILL)) / model.width, (SCENE_H - 2 * RIM) / model.height);
+    const caseW = model.width * scale + 2 * RIM;
+    const caseX = (SCENE_W - caseW) / 2;
+    const [x0, y0] = [caseX + RIM, (SCENE_H - model.height * scale) / 2];
     return (ctx, now, dt) => {
       const { l, tone } = now;
       if (effectInfo(l.effect).reactive) {
@@ -244,30 +270,39 @@ export function ScenePreview({ lighting, badge, edge, seed }: { lighting: Lighti
       };
 
       const sides = strips[1].step(dt, now.edge);
-      if (now.edge.mode) {
+      const bar = strips[0].step(dt, now.badge);
+      if (now.edge.mode && !model.slot) {
         // Fainter the further out, on both sides.
         const light = along([0, SCENE_H], [0, 0], sides);
         for (const [out, alpha] of [[SPILL, 0.28], [SPILL * 0.6, 0.5], [SPILL * 0.3, 1]]) {
           ctx.globalAlpha = alpha;
-          box(SPILL - out, 12 - out / 2, SCENE_W - 2 * (SPILL - out), SCENE_H - 24 + out, 16 + out, light);
+          box(caseX - out, 12 - out / 2, caseW + 2 * out, SCENE_H - 24 + out, 16 + out, light);
         }
         ctx.globalAlpha = 1;
       }
-      box(SPILL, 0, SCENE_W - 2 * SPILL, SCENE_H, 18, CASE);
+      box(caseX, 0, caseW, SCENE_H, 18, CASE);
 
       const rgb = sim.step(dt, l);
-      const [x0, y0] = [SPILL + RIM, RIM];
-      KEYS.forEach((k, i) => box(x0 + k.x * SCALE + 1.2, y0 + k.y * SCALE + 1.2, k.w * SCALE - 2.4, SCALE - 2.4, 4, led(tone, rgb, i)));
+      model.keys.forEach((k, i) => box(x0 + k.x * scale + 1.2, y0 + k.y * scale + 1.2, k.w * scale - 2.4, k.h * scale - 2.4, 4, led(tone, rgb, i)));
 
-      // Between Page Down and the arrows, as on the real one.
-      const bar = strips[0].step(dt, now.badge);
-      const bx = x0 + (BOARD_W - 3) * SCALE + 3;
-      const by = y0 + 3 * SCALE + 6;
-      const bw = 3 * SCALE - 6;
-      box(bx, by, bw, SCALE - 12, 6, now.badge.mode ? along([bx, 0], [bx + bw, 0], bar) : '#1e222e');
+      if (model.slot) {
+        const own = model.strips.badge ? now.badge : now.edge;
+        const { x, y, h } = model.slot;
+        const [top, bottom] = [y0 + (y - h / 2) * scale, y0 + (y + h / 2) * scale];
+        box(x0 + x * scale - 2, top, 4, bottom - top, 2, own.mode ? along([0, bottom], [0, top], model.strips.badge ? bar : sides) : DARK);
+      } else {
+        // Between Page Down and the arrows, as on the real one.
+        const bx = x0 + (model.width - 3) * scale + 3;
+        const bw = 3 * scale - 6;
+        box(bx, y0 + 3 * scale + 6, bw, scale - 12, 6, now.badge.mode ? along([bx, 0], [bx + bw, 0], bar) : DARK);
+      }
+      if (model.knob) {
+        ctx.fillStyle = DARK;
+        ctx.beginPath();
+        ctx.arc(x0 + model.knob.x * scale, y0 + model.knob.y * scale, scale * 0.5, 0, Math.PI * 2);
+        ctx.fill();
+      }
     };
   });
   return <canvas ref={canvas} width={SCENE_W} height={SCENE_H} aria-hidden />;
 }
-/** The case with the room lights off. */
-const CASE = '#4a5462';

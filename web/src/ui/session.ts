@@ -1,12 +1,17 @@
 'use client';
 
 import { useEffect } from 'react';
+import { isModelId } from '@/lib/models';
 import { hidSupported, useStore } from '@/state/store';
 
 /** What every interface needs once: saved state, the keyboard link and the shortcuts. */
 export function useSession(): void {
   useEffect(() => {
     void useStore.persist.rehydrate();
+    // Pages about one keyboard link here with its name. Used once, so it doesn't undo a later choice.
+    const asked = new URLSearchParams(location.search).get('keyboard');
+    if (isModelId(asked)) useStore.getState().useModel(asked);
+    if (asked) history.replaceState(history.state, '', location.pathname);
     void useStore.getState().reconnect();
     if (!hidSupported()) return;
     const gone = (e: HIDConnectionEvent) => {

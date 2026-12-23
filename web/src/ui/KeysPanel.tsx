@@ -1,8 +1,9 @@
 'use client';
 
-import { useEffect, useRef, useState } from 'react';
-import { ACTION_GROUPS, FACTORY_LAYERS, FN, LAYERS, describe, macroCode, type Action } from '@/lib/actions';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { FN, LAYERS, actionGroups, describe, macroCode, type Action } from '@/lib/actions';
 import type { KeyCode } from '@/lib/hid/protocol';
+import { MODELS } from '@/lib/models';
 import { assign, editConfig, type Draft } from '@/state/draft';
 import { useStore } from '@/state/store';
 import { keyName } from './Board';
@@ -18,7 +19,9 @@ const TAP_TIMES = [0, 100, 140, 200, 260, 300];
 export function KeysPanel() {
   const { draft, layer, selection, edit, set, device } = useStore();
   const [query, setQuery] = useState('');
-  const [group, setGroup] = useState(ACTION_GROUPS[0].id);
+  const model = MODELS[draft.model];
+  const groups = useMemo(() => actionGroups(model), [model]);
+  const [group, setGroup] = useState(groups[0].id);
   const chips = useRef<HTMLDivElement>(null);
   const list = useRef<HTMLDivElement>(null);
   /** Going to a group, so the ones passed on the way don't count. */
@@ -27,11 +30,11 @@ export function KeysPanel() {
 
   const keys = [...selection];
   const codes = new Set(keys.map((k) => draft.layers[layer].get(k) ?? 0));
-  const current = codes.size === 1 ? describe([...codes][0], draft.macros) : null;
-  const factory = keys.every((k) => (draft.layers[layer].get(k) ?? 0) === (FACTORY_LAYERS[layer].get(k) ?? 0));
+  const current = codes.size === 1 ? describe([...codes][0], draft.macros, model.strips) : null;
+  const factory = keys.every((k) => (draft.layers[layer].get(k) ?? 0) === (model.factory[layer].get(k) ?? 0));
   const noFn = ![...draft.layers[0].values()].includes(FN);
-  const anyChanged = [...new Set([...draft.layers[layer].keys(), ...FACTORY_LAYERS[layer].keys()])].some(
-    (k) => (draft.layers[layer].get(k) ?? 0) !== (FACTORY_LAYERS[layer].get(k) ?? 0),
+  const anyChanged = [...new Set([...draft.layers[layer].keys(), ...model.factory[layer].keys()])].some(
+    (k) => (draft.layers[layer].get(k) ?? 0) !== (model.factory[layer].get(k) ?? 0),
   );
 
   const does = !current
@@ -64,7 +67,7 @@ export function KeysPanel() {
     name: 'Macros',
     actions: draft.macros.map((m, i): Action => ({ code: macroCode({ macro: i, mode: 'count', count: 1 }), name: m.name, cap: m.name })),
   };
-  const all = [...ACTION_GROUPS, ...(macros.actions.length ? [macros] : [])];
+  const all = [...groups, ...(macros.actions.length ? [macros] : [])];
   const words = query.trim().toLowerCase();
   const shown = all
     .map((g) => ({
@@ -131,7 +134,7 @@ export function KeysPanel() {
           <p className="assign-now" aria-live="polite">
             {keys.length ? (
               <>
-                <strong>{keys.length === 1 ? keyName(keys[0]) : `${keys.length} keys`}</strong>
+                <strong>{keys.length === 1 ? keyName(draft.model, keys[0]) : `${keys.length} keys`}</strong>
                 <span>{does}</span>
               </>
             ) : (
@@ -154,7 +157,7 @@ export function KeysPanel() {
               </Button>
             </div>
           ) : (
-            anyChanged && <Button onClick={() => edit((d) => ({ ...d, layers: d.layers.map((l, i) => (i === layer ? FACTORY_LAYERS[i] : l)) }))}>Reset every {LAYERS[layer].name} key</Button>
+            anyChanged && <Button onClick={() => edit((d) => ({ ...d, layers: d.layers.map((l, i) => (i === layer ? model.factory[i] : l)) }))}>Reset every {LAYERS[layer].name} key</Button>
           )}
           {device.unread.includes('key assignments') && (
             <p className="note">The keyboard didn’t report its keys, so this shows what the browser last wrote.</p>

@@ -5,7 +5,7 @@ import { guide } from '../guide';
 export const metadata = guide(
   '/help',
   'AULA F87 Software: How to Set Up Your F87 Pro, No Download',
-  'How to change the lighting, keys and macros on an AULA F87 Pro from your browser, with no driver to install. Works on Mac, Windows and Linux.',
+  'How to change the lighting, keys and macros on an AULA F87 Pro, F87, F75 or F99 from your browser, with no driver to install. Mac, Windows and Linux.',
 );
 
 export default function Page() {
@@ -13,7 +13,7 @@ export default function Page() {
     <>
       <h1>AULA F87 software, without the download</h1>
       <p>
-        This is a free web app that does the job of AULA’s Windows driver for the F87 Pro. It runs in Chrome or Edge on Mac, Windows and Linux.
+        This is a free web app that does the job of AULA’s Windows driver for the F87 Pro, F87, F75 and F99. It runs in Chrome or Edge on Mac, Windows and Linux.
       </p>
       {/* eslint-disable-next-line @next/next/no-img-element -- already the right size and format */}
       <img src="/app.webp" width={1440} height={900} alt="AULA F87 software showing a 3D F87 Pro with an RGB lighting effect" />
@@ -24,7 +24,7 @@ export default function Page() {
           Open <Link href="/">the app</Link> in Chrome or Edge on a computer. Firefox and Safari can’t talk to keyboards.
         </li>
         <li>Plug in the 2.4 GHz dongle, or pair the keyboard over Bluetooth. The dongle is faster.</li>
-        <li>Press Connect keyboard and pick yours from the browser’s list.</li>
+        <li>Press Connect keyboard and pick yours from the browser’s list. The app sees which model it is.</li>
         <li>Change what you like, then press Save.</li>
       </ol>
       <p>
@@ -43,7 +43,8 @@ export default function Page() {
 
       <h2>How do I change the colour without software?</h2>
       <p>
-        Hold Fn and press Insert for the next effect, or Delete for the next colour. The rest are in <Link href="/shortcuts">Fn shortcuts</Link>.
+        On the F87 and F87 Pro, hold Fn and press Insert for the next effect, or Delete for the next colour. On the F75 and F99 it’s Fn and \, or Tab. The rest are in
+        the shortcuts for the <Link href="/shortcuts">F87 Pro</Link>, <Link href="/f75">F75</Link> and <Link href="/f99">F99</Link>.
       </p>
 
       <h2>Is it safe?</h2>
@@ -51,7 +52,7 @@ export default function Page() {
 
       <h2>Which keyboards does it work with?</h2>
       <p>
-        The AULA F87 Pro. More AULA keyboards are planned. See <Link href="/supported">what it supports</Link>, and how it compares with AULA’s own software.
+        The AULA F87 Pro has been used with it. The F87, <Link href="/f75">F75</Link> and <Link href="/f99">F99</Link> should work, but nobody has told us yet. See <Link href="/supported">what it supports</Link>, and how it compares with AULA’s own software.
       </p>
 
       <h2>Is this AULA’s official software?</h2>

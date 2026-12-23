@@ -1,8 +1,10 @@
 'use client';
 
 import type { CSSProperties } from 'react';
-import { COLORWAYS, type ColorwayId } from '@/lib/colorways';
+import { COLORWAYS, colorwaysOf, type ColorwayId } from '@/lib/colorways';
+import { MODELS, MODEL_LIST } from '@/lib/models';
 import { useStore } from '@/state/store';
+import { BoardShape } from './BoardShape';
 import { Icon } from './Icon';
 import { Links } from './Links';
 
@@ -15,7 +17,7 @@ function Caps({ id }: { id: ColorwayId }) {
 
 /** The keyboard itself: connecting it, how it is doing, and which one it is. */
 export function KeyboardMenu({ dim }: { dim: boolean }) {
-  const { colorway, setColorway, toggleRoom, device, connect } = useStore();
+  const { model, useModel: pickModel, shelves, colorway, setColorway, toggleRoom, device, connect } = useStore();
   const linked = device.status === 'ready' || device.status === 'writing';
   const link = { wired: 'USB cable', wireless: '2.4 GHz', bluetooth: 'Bluetooth' }[device.link ?? 'wireless'];
   const battery = device.battery !== null && `${device.battery}%`;
@@ -23,9 +25,9 @@ export function KeyboardMenu({ dim }: { dim: boolean }) {
   return (
     <div className="keyboard">
       <Links />
-      <button type="button" className="keyboard-button" popoverTarget="keyboard-menu" aria-label={linked ? undefined : 'Your keyboard'}>
+      <button type="button" className="keyboard-button" popoverTarget="keyboard-menu" >
         <Caps id={colorway} />
-        {linked && <span>{['F87 Pro', battery].filter(Boolean).join(', ')}</span>}
+        <span>{[MODELS[model].name, linked && battery].filter(Boolean).join(', ')}</span>
         <Icon name="open" size={16} />
       </button>
       {!linked && (
@@ -42,8 +44,19 @@ export function KeyboardMenu({ dim }: { dim: boolean }) {
       )}
       <div id="keyboard-menu" className="keyboard-menu" popover="auto">
         <p role="status">{linked ? ['Connected', link, battery && `battery ${battery}`].filter(Boolean).join(', ') : 'Not connected'}</p>
+        {/* A connected keyboard says which one it is. */}
+        {!linked && (
+          <div className="models" role="group" aria-label="Keyboard">
+            {MODEL_LIST.map((m) => (
+              <button key={m.id} type="button" aria-pressed={m.id === model} disabled={device.status === 'connecting'} onClick={() => pickModel(m.id)}>
+                <BoardShape model={m} colorway={m.id === model ? COLORWAYS[colorway] : shelves[m.id] ? COLORWAYS[shelves[m.id]!.colorway] : colorwaysOf(m)[0]} />
+                {m.name}
+              </button>
+            ))}
+          </div>
+        )}
         <div role="group" aria-label="Keyboard colour">
-          {(Object.keys(COLORWAYS) as ColorwayId[]).map((id) => (
+          {colorwaysOf(MODELS[model]).map(({ id }) => (
             <button key={id} type="button" aria-pressed={id === colorway} onClick={() => setColorway(id)}>
               <Caps id={id} />
               {COLORWAYS[id].name}

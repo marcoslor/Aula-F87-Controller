@@ -1,7 +1,8 @@
 'use client';
 
 import { useMemo, useRef, useState } from 'react';
-import { PAINTS } from '@/lib/paints';
+import { MODELS } from '@/lib/models';
+import { paintsOf } from '@/lib/paints';
 import { differences, loadDraft, stepName } from '@/state/draft';
 import { useStore } from '@/state/store';
 import { Icon } from './Icon';
@@ -40,7 +41,7 @@ function Steps() {
   const [kept, setKept] = useState<string | null>(null);
   const steps = useMemo(() => {
     const all = [...past, draft, ...[...future].reverse()];
-    const named = (id: string) => [...paints, ...PAINTS, ...profiles].find((x) => x.id === id)?.name;
+    const named = (id: string) => [...paints, ...paintsOf(MODELS[draft.model]), ...profiles].find((x) => x.id === id)?.name;
     const there = all.findLastIndex((d) => differences(base, d).length === 0);
     return all.map((d, i) => ({ at: i - past.length, name: i ? stepName(all[i - 1], d, named) : 'Where you started', there: i === there })).reverse();
   }, [past, draft, future, base, paints, profiles]);
@@ -63,7 +64,7 @@ function Steps() {
             {saves.map((h, i) => (
               <div key={h.id}>
                 <button type="button" onClick={() => goBack(h.id)}>
-                  <EffectPreview lighting={lightingOf(h.draft)} seed={i + 70} />
+                  <EffectPreview model={h.draft.model} lighting={lightingOf(h.draft)} seed={i + 70} />
                   <span>
                     {h.name}
                     <small>{when(h.at)}</small>

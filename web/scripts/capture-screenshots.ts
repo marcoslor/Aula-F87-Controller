@@ -21,7 +21,7 @@ await page.goto(URL);
 const button = (name: string) => page.getByRole('button', { name, exact: true }).first().click();
 const section = (name: string) => page.locator('.tabs').getByRole('button', { name, exact: true }).click();
 const colorway = async (name: string) => {
-  await page.locator('.keyboard > .keyboard-button').click();
+  await page.locator('[popovertarget=keyboard-menu]').click();
   await button(name);
   await page.keyboard.press('Escape');
 };
@@ -58,6 +58,18 @@ await section('Light');
 await button('Aurora');
 await shoot('cool-black');
 
+// The F75's and F99's own pages show these too, as webp: cwebp -q 82 f75.png -o ../../web/public/f75.webp
+for (const id of ['f75', 'f99']) {
+  await page.goto(new globalThis.URL(`/?keyboard=${id}`, URL).href);
+  await section('Light');
+  await button('Stream');
+  await shoot(id);
+}
+await page.goto(new globalThis.URL('/?keyboard=f75', URL).href);
+await section('Keys');
+await shoot('f75-lit');
+
+await page.goto(new globalThis.URL('/?keyboard=f87pro', URL).href);
 await colorway('Blue Gradient');
 await page.goto(new globalThis.URL('/ascii', URL).href);
 await page.waitForTimeout(800);
