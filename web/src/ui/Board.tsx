@@ -88,7 +88,9 @@ export function Board({ dim, insets }: { dim: boolean; insets: SceneState['inset
   const scene = useRef<BoardScene | null>(null);
   const calm = useCalm();
   const [hover, setHover] = useState<{ key: number; x: number; y: number } | null>(null);
-  const [part, setPart] = useState<{ id: Part; x: number; y: number } | null>(null);
+  const [part, setPart] = useState<Part | null>(null);
+  // It follows the pointer, so its place goes around React.
+  const tag = useRef<HTMLDivElement>(null);
   const { colorway, mode, zone, coloring, draft: own, trying, tool, size, selection, hinted, layer, notice, matching, gauge, device } = useStore();
   const testing = matching !== null;
   const model = MODELS[own.model];
@@ -117,10 +119,12 @@ export function Board({ dim, insets }: { dim: boolean; insets: SceneState['inset
       {
         ...events,
         onHover: (key, [x, y]) => setHover(key === null ? null : { key, x, y }),
-        onPartHover: (id, [x, y]) => setPart(id && { id, x, y }),
+        onPartHover: (id, [x, y]) => {
+          setPart(id);
+          tag.current!.style.translate = `${x}px ${y - 14}px`;
+        },
       },
       calm,
-      model,
     );
     scene.current = s;
     const font = getComputedStyle(document.documentElement).getPropertyValue('--font-archivo');
@@ -129,7 +133,7 @@ export function Board({ dim, insets }: { dim: boolean; insets: SceneState['inset
     const down = (e: globalThis.KeyboardEvent) => press(e, true);
     const up = (e: globalThis.KeyboardEvent) => press(e, false);
     const press = (e: globalThis.KeyboardEvent, isDown: boolean) => {
-      const key = model.byCode.get(e.code);
+      const key = MODELS[useStore.getState().draft.model].byCode.get(e.code);
       if (key && !e.repeat) s.press(key.index, isDown);
     };
     const release = () => s.releaseAll();
@@ -143,11 +147,12 @@ export function Board({ dim, insets }: { dim: boolean; insets: SceneState['inset
       scene.current = null;
       s.dispose();
     };
-  }, [calm, model]);
+  }, [calm]);
 
   useEffect(() => {
     const stripOf = (id: StripId) => (testing ? NO_STRIP : { ...draft.config.strip(id), ...(asleep && { mode: STRIP.off }) });
     scene.current?.update({
+      model,
       colorway: COLORWAYS[colorway],
       dim,
       view,
@@ -167,7 +172,7 @@ export function Board({ dim, insets }: { dim: boolean; insets: SceneState['inset
 
   // The cap says what the key does. When that isn't its own name, this adds which key it is.
   const label = hover && labels?.get(hover.key);
-  const other = part && mode === 'light' && !testing && !painting && part.id !== partOf(zone) ? part : null;
+  const other = part && mode === 'light' && !testing && !painting && part !== partOf(zone) ? part : null;
   const editable = painting || mode === 'keys' || mode === 'macros';
   return (
     <>
@@ -178,11 +183,9 @@ export function Board({ dim, insets }: { dim: boolean; insets: SceneState['inset
           {keyName(model.id, hover.key)}
         </p>
       )}
-      {other && (
-        <p className="key-tag" style={{ left: other.x, top: other.y - 14 }} aria-hidden>
-          {partName(model, other.id)}
-        </p>
-      )}
+      <div ref={tag} className="part-tag" aria-hidden>
+        {other && <p className="key-tag">{partName(model, other)}</p>}
+      </div>
       {editable && <KeyGrid />}
     </>
   );
