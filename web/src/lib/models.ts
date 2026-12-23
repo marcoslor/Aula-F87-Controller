@@ -24,6 +24,8 @@ export interface Model extends Layout {
   knob?: { x: number; y: number };
   /** A strip that is a slot beside the keys, its middle, in key units. The F87's are in its badge and its sides. */
   slot?: { x: number; y: number; h: number };
+  /** Where its factory settings differ from the F87 Pro's: milliseconds, seconds, and 0–4. */
+  settings?: { debounce: number; sleep: number; speed: number };
   /** What every key does from the factory: base, Fn, Fn2 and tap. */
   factory: readonly LayerMap[];
 }
@@ -121,7 +123,7 @@ const F87 = { ...F87_LAYOUT, levels: 5, strips: { badge: 'Badge strip', edge: 'S
 
 export const MODELS: Record<ModelId, Model> = {
   f87pro: { ...F87, id: 'f87pro', name: 'F87 Pro', codes: [code(0x01, 0x0b), code(0x00, 0xa9)] },
-  f87: { ...F87, id: 'f87', name: 'F87', codes: [code(0x00, 0x8f)] },
+  f87: { ...F87, id: 'f87', name: 'F87', codes: [code(0x00, 0x8f)], settings: { debounce: 3, sleep: 60, speed: 3 } },
   f75: {
     ...F75_LAYOUT,
     id: 'f75',

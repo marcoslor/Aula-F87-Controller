@@ -927,7 +927,12 @@ function explain(e: unknown): string {
 
 /** Factory settings for everything the keyboard stores, keeping saved macros. */
 export function factoryReset(d: Draft): Draft {
-  return factoryDraft(d.model, d.macros);
+  const fresh = factoryDraft(d.model, d.macros);
+  if (d.model === 'f87pro') return fresh;
+  // Only the Pro's whole block is known, so the others keep the bytes the app has no name for.
+  const config = d.config.clone();
+  config.settle(fresh.config);
+  return { ...fresh, config };
 }
 
 export { EFFECT_PER_KEY };

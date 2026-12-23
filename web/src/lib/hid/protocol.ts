@@ -317,6 +317,15 @@ export class Config {
     this.bytes[CFG.perKey] = id === EFFECT_PER_KEY ? 1 : 0;
   }
 
+  /** Takes over every setting this app knows from another block, and nothing else. */
+  settle(from: Config): void {
+    this.effect = from.effect;
+    this.debounce = from.debounce;
+    this.sleep = from.sleep;
+    for (let id = 1; id <= MAX_EFFECT; id++) this.setEffectParams(id, from.effectParams(id));
+    for (const id of ['badge', 'edge'] as const) this.setStrip(id, from.strip(id));
+  }
+
   /** Milliseconds, 1–5. */
   get debounce(): number {
     return this.bytes[CFG.debounce] + 1;

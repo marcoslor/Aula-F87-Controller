@@ -47,9 +47,16 @@ export interface Draft {
 }
 
 export function factoryDraft(id: ModelId, macros: readonly Macro[] = []): Draft {
-  const { factory, levels } = MODELS[id];
+  const { factory, levels, settings } = MODELS[id];
   const config = factoryConfig();
-  if (levels !== LEVELS) for (let effect = 1; effect <= MAX_EFFECT; effect++) config.setEffectParams(effect, { ...config.effectParams(effect), brightness: levels - 1 });
+  if (settings) {
+    config.debounce = settings.debounce;
+    config.sleep = settings.sleep;
+  }
+  for (let effect = 1; effect <= MAX_EFFECT; effect++) {
+    const p = config.effectParams(effect);
+    config.setEffectParams(effect, { ...p, brightness: levels === LEVELS ? p.brightness : levels - 1, speed: settings && p.speed ? settings.speed : p.speed });
+  }
   return {
     model: id,
     config,

@@ -21,6 +21,11 @@ const AT = {
   reply: 0x3b9a,
   /** Hands a finished packet to the radio. */
   transmit: 0xa822,
+  /** Waits for the radio before the echo of a write. */
+  waiting: 0xacd4,
+  /** The part of the main loop that takes up new settings. */
+  apply: 0x8c71,
+  applied: 0x8c91,
 };
 /** Variables in its external memory. */
 const X = { radio: 0x0120, replying: 0x0d95, settings: 0x0309, effect: 0x009d };
@@ -83,25 +88,28 @@ export class FirmwareKeyboard {
     else if (sfr[0xf2] === PROGRAM) this.flash[at] &= sfr[0xfc];
   }
 
-  /** One report from the computer, and everything the keyboard says to it. */
-  exchange(report: Uint8Array): Uint8Array[] {
+  /** One report from the computer, and everything the keyboard says to it. `noise` is what the air does to its checksum. */
+  exchange(report: Uint8Array, noise = 0): Uint8Array[] {
     const { xram, ram } = this.cpu;
     const out: Uint8Array[] = [];
     const listen = (pc: number) => {
       if (pc === AT.transmit) out.push(ram.slice(PACKET, PACKET + PACKET_SIZE));
+      // Ours is never busy.
+      if (pc === AT.waiting) ram[RADIO_FLAGS] &= ~2;
     };
     // The dongle adds a kind in front and a checksum behind.
     xram[X.radio] = 8;
     xram.set(report, X.radio + 1);
     let sum = 0;
     for (let i = 0; i <= PACKET_SIZE; i++) sum += xram[X.radio + i];
-    xram[X.radio + PACKET_SIZE + 1] = 0x55 - sum;
+    xram[X.radio + PACKET_SIZE + 1] = (0x55 - sum) ^ noise;
     const run = (routine: number) => {
       ram[RADIO_FLAGS] &= ~2;
       this.cpu.call(routine, listen);
     };
     run(AT.received);
     while (xram[X.replying]) run(AT.reply);
+    this.cpu.run(AT.apply, AT.applied);
     return out;
   }
 
