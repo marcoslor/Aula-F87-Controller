@@ -1,14 +1,14 @@
 import Link from 'next/link';
-import { SITE } from '@/lib/site';
+import { KEYBOARDS, SITE } from '@/lib/site';
 import { guide } from '../guide';
 
 export const metadata = guide(
   '/linux',
-  'AULA F87 Software for Linux: RGB, Keys and Macros',
-  'Set up an AULA F87 Pro on Linux from Chrome or Chromium: the udev rule it needs, then lighting, key remapping and macros with no Windows driver.',
+  'AULA Keyboard Software for Linux: RGB, Keys and Macros',
+  'Set up an AULA keyboard on Linux from Chrome or Chromium: the udev rule it needs, then lighting, key remapping and macros with no Windows driver.',
 );
 
-const RULE = `sudo tee /etc/udev/rules.d/70-aula-f87.rules <<'EOF'
+const RULE = `sudo tee /etc/udev/rules.d/70-aula.rules <<'EOF'
 KERNEL=="hidraw*", KERNELS=="*:3554:FA0[79].*", TAG+="uaccess"
 KERNEL=="hidraw*", KERNELS=="*:258A:010C.*", TAG+="uaccess"
 EOF
@@ -18,14 +18,14 @@ sudo udevadm trigger`;
 export default function Page() {
   return (
     <>
-      <h1>AULA F87 software for Linux</h1>
+      <h1>AULA keyboard software for Linux</h1>
       <p>
-        AULA’s own F87 driver is for Windows. On Linux you can use <Link href="/">this web app</Link> in Chrome, Chromium or Edge. It needs permission to
+        AULA’s own drivers are for Windows. On Linux you can use <Link href="/">this web app</Link> in Chrome, Chromium or Edge. It needs permission to
         reach the keyboard first.
       </p>
 
       <h2>1. Allow access to the keyboard</h2>
-      <p>Linux keeps browsers away from raw USB devices. This rule lets whoever is logged in use the F87 Pro, F87, F75 and F99:</p>
+      <p>Linux keeps browsers away from raw USB devices. This rule lets whoever is logged in use the {KEYBOARDS}:</p>
       <pre>
         <code>{RULE}</code>
       </pre>

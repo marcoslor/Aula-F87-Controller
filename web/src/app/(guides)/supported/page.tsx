@@ -1,11 +1,11 @@
 import Link from 'next/link';
-import { SITE } from '@/lib/site';
+import { KEYBOARDS, SITE } from '@/lib/site';
 import { guide } from '../guide';
 
 export const metadata = guide(
   '/supported',
-  'AULA F75, F87 and F99: Supported Keyboards, Compared',
-  'Which AULA keyboards, connections and systems this web app supports, and how its features compare with AULA’s own Windows software for the F87 Pro.',
+  'AULA Keyboard Software: Supported Keyboards and Features',
+  'Which AULA keyboards, connections and systems this web app supports, and how its features compare with AULA’s own Windows software.',
 );
 
 const MARKS = { Supported: '✅', 'Not tested': '🟡', Soon: '🔵', 'Not supported': '❌' } as const;
@@ -76,7 +76,7 @@ export default function Page() {
     <>
       <h1>What it supports</h1>
       <p>
-        The app knows the AULA F87 Pro, F87, F75 and F99. “Supported” means it has been used with a real keyboard. “Not tested” means it should work, but nobody has
+        The app knows the AULA {KEYBOARDS}, with more to come. “Supported” means it has been used with a real keyboard. “Not tested” means it should work, but nobody has
         told us yet.
       </p>
 
@@ -107,7 +107,7 @@ export default function Page() {
         or the 2.4 GHz dongle, but not over Bluetooth.
       </p>
       <p>
-        Have an F75, F87 or F99, or tried something marked “Not tested”? <a href={`${SITE.repo}/issues`}>Tell us on GitHub</a>.
+        Tried something marked “Not tested”? <a href={`${SITE.repo}/issues`}>Tell us on GitHub</a>.
       </p>
 
       <h2>Compared with AULA’s Windows software</h2>

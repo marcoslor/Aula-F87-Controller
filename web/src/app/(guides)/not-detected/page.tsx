@@ -1,11 +1,11 @@
 import Link from 'next/link';
-import { SITE } from '@/lib/site';
+import { KEYBOARDS, SITE } from '@/lib/site';
 import { guide } from '../guide';
 
 export const metadata = guide(
   '/not-detected',
   'AULA Software Not Detecting Your Keyboard? How to Fix It',
-  'What to check when AULA F75, F87 or F99 software doesn’t find your keyboard: the connection mode, sleep, the browser and permissions.',
+  'What to check when AULA’s software, or this web app, doesn’t find your keyboard: the connection mode, sleep, the browser and permissions.',
 );
 
 export default function Page() {
@@ -40,7 +40,7 @@ export default function Page() {
 
       <h2>6. Check which keyboard you have</h2>
       <p>
-        AULA sells different keyboards under nearly the same name, and software for one may not find another. The web app knows the F87 Pro, F87, F75 and F99, but not
+        AULA sells different keyboards under nearly the same name, and software for one may not find another. The web app knows the {KEYBOARDS}, but not
         the F75 Max, F87 Pro V2 or F99 Pro. If yours still isn’t listed, <a href={`${SITE.repo}/issues`}>open an issue</a> with the exact model on its underside.
       </p>
     </>

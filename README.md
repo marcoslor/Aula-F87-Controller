@@ -2,13 +2,15 @@
 
 # AULA Keyboard Software
 
-**Set up your AULA F87 Pro, F87, F75 or F99 from the browser, on Mac, Windows or Linux. No driver to install.**
+**Set up your AULA keyboard from the browser, on Mac, Windows or Linux. No driver to install.**
+
+Works with the F75, F87, F87 Pro and F99, and [more are coming](#what-it-supports).
 
 [**Open the app**](https://aula-keyboard-software.vercel.app)
 
 <a href="https://buymeacoffee.com/marcoslor"><img src="https://img.shields.io/badge/Buy%20me%20a%20coffee-FFDD00?style=for-the-badge&logo=buymeacoffee&logoColor=black" alt="Buy me a coffee"></a>
 
-<img src="docs/screenshots/light.png" width="900" alt="AULA F87 software: a 3D F87 Pro running the Blossom effect, with every effect to choose from below it">
+<img src="docs/screenshots/light.png" width="900" alt="AULA keyboard software: a 3D keyboard running the Blossom effect, with every effect to choose from below it">
 
 </div>
 
@@ -28,7 +30,7 @@
 | **Keys** | **Macros** |
 | <img src="docs/screenshots/keys.png" alt="Changing what keys do while Fn is held"> | <img src="docs/screenshots/macros.png" alt="A macro that types Hello, one bar for each press"> |
 
-Pick your keyboard and its colour, and the 3D one looks like yours. The F75 comes in Sea Salt Blue and two more, the F87s in three colours and the F99 in four:
+Pick your keyboard and its colour, and the 3D one looks like yours. This is a Sea Salt Blue F75:
 
 <img src="docs/screenshots/f75-lit.png" width="900" alt="A Sea Salt Blue F75 in 3D, with its knob and light strip">
 
@@ -42,7 +44,15 @@ Not showing up? See [keyboard not detected](https://aula-keyboard-software.verce
 
 No keyboard at hand? Everything except saving works without one.
 
-**Is it safe?** The app only sends the settings the official Windows software does. It never touches the firmware. Everything stays in your browser, with no account.
+## Is it safe?
+
+We worked out how these keyboards talk by reverse-engineering AULA's stock firmware and its own controller software. The app sends the same kind of settings that software does, and **never touches the firmware**.
+
+So that it doesn't break anyone's keyboard, every change is [tested automatically against AULA's own firmware](web/test/firmware/README.md), running in an emulator. The tests check that the firmware understands what the app sends, keeps it, and that nothing but its settings is written. Nothing reaches `main` without passing them.
+
+That firmware is the F87's, over the 2.4 GHz dongle. [What it supports](#what-it-supports) says which keyboards have been tried for real.
+
+Your settings stay in your browser, with no account.
 
 ## What it supports
 
@@ -68,7 +78,7 @@ No keyboard at hand? Everything except saving works without one.
 
 Some other AULA keyboards show up in the browser's list because they share the same USB IDs. The app checks the model and won't change anything on them.
 
-Have an F75, F87 or F99, or tried something that isn't tested? [Tell us how it went](https://github.com/marcoslor/aula-keyboard-software/issues).
+Tried something that isn't tested? [Tell us how it went](https://github.com/marcoslor/aula-keyboard-software/issues).
 
 ## Compared with AULA's Windows software
 
@@ -116,8 +126,10 @@ bun test     # includes a run against AULA's own firmware, in an emulator
 ```
 
 - [`web/`](web/README.md): the app, in Next.js and three.js, using [WebHID](https://developer.mozilla.org/en-US/docs/Web/API/WebHID_API)
-- [`docs/PROTOCOL.md`](docs/PROTOCOL.md): how the keyboard talks, reverse-engineered from the official software
+- [`docs/PROTOCOL.md`](docs/PROTOCOL.md): how the keyboard talks, reverse-engineered from AULA's firmware and software
 - [`python-cli/`](python-cli/README.md): the Python command line
+
+Changes go through a pull request, and the build and tests have to pass.
 
 Found a bug, or have a different AULA? [Open an issue](https://github.com/marcoslor/aula-keyboard-software/issues).
 

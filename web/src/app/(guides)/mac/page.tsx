@@ -4,19 +4,19 @@ import { guide } from '../guide';
 
 export const metadata = guide(
   '/mac',
-  'AULA F87 Software for Mac: RGB, Keys and Macros on macOS',
-  'AULA’s F87 driver is for Windows. This free web app sets up the F87 Pro on a Mac: lighting, key remapping and macros, straight from Chrome.',
+  'AULA Keyboard Software for Mac: RGB, Keys and Macros',
+  'AULA’s drivers are for Windows. This free web app sets up your AULA keyboard on a Mac: lighting, key remapping and macros, straight from Chrome.',
 );
 
 export default function Page() {
   return (
     <>
-      <h1>AULA F87 software for Mac</h1>
+      <h1>AULA keyboard software for Mac</h1>
       <p>
-        AULA’s own F87 driver is for Windows. On a Mac you can use <Link href="/">this web app</Link> instead, with no virtual machine and nothing to install.
+        AULA’s own drivers are for Windows. On a Mac you can use <Link href="/">this web app</Link> instead, with no virtual machine and nothing to install.
       </p>
 
-      <h2>Set up an F87 Pro on macOS</h2>
+      <h2>Set up your keyboard on macOS</h2>
       <ol>
         <li>
           Open <Link href="/">the app</Link> in Chrome or Edge. Safari can’t talk to keyboards.

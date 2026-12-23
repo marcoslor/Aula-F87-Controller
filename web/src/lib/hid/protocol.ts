@@ -1,5 +1,5 @@
 /**
- * AULA F87 Pro wire format.
+ * How AULA's keyboards talk.
  *
  * Every layout in this file comes from the OEM driver (OemDrv.exe) and is
  * checked byte for byte against USB captures of it: see protocol.test.ts and

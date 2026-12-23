@@ -1,22 +1,23 @@
 import Link from 'next/link';
-import { SITE } from '@/lib/site';
+import { KEYBOARDS, SITE } from '@/lib/site';
 import { guide } from '../guide';
 
 export const metadata = guide(
   '/help',
-  'AULA F87 Software: How to Set Up Your F87 Pro, No Download',
-  'How to change the lighting, keys and macros on an AULA F87 Pro, F87, F75 or F99 from your browser, with no driver to install. Mac, Windows and Linux.',
+  'AULA Software: How to Set Up Your Keyboard, No Download',
+  'How to change the lighting, keys and macros of an AULA keyboard from your browser, with no driver to install. Mac, Windows and Linux.',
 );
 
 export default function Page() {
   return (
     <>
-      <h1>AULA F87 software, without the download</h1>
+      <h1>AULA keyboard software, without the download</h1>
       <p>
-        This is a free web app that does the job of AULA’s Windows driver for the F87 Pro, F87, F75 and F99. It runs in Chrome or Edge on Mac, Windows and Linux.
+        This is a free web app that does the job of AULA’s Windows drivers. It runs in Chrome or Edge on Mac, Windows and Linux, and
+        works with the {KEYBOARDS}. More keyboards are on the way.
       </p>
       {/* eslint-disable-next-line @next/next/no-img-element -- already the right size and format */}
-      <img src="/app.webp" width={1440} height={900} alt="AULA F87 software showing a 3D F87 Pro with an RGB lighting effect" />
+      <img src="/app.webp" width={1440} height={900} alt="AULA keyboard software showing a keyboard in 3D with an RGB lighting effect" />
 
       <h2>Set it up</h2>
       <ol>
@@ -43,16 +44,25 @@ export default function Page() {
 
       <h2>How do I change the colour without software?</h2>
       <p>
-        On the F87 and F87 Pro, hold Fn and press Insert for the next effect, or Delete for the next colour. On the F75 and F99 it’s Fn and \, or Tab. The rest are in
-        the shortcuts for the <Link href="/shortcuts">F87 Pro</Link>, <Link href="/f75">F75</Link> and <Link href="/f99">F99</Link>.
+        On the F87 and F87 Pro, hold Fn and press Insert for the next effect, or Delete for the next colour. On the F75 and F99 it’s Fn and \, or Tab. See
+        every shortcut for the <Link href="/f75">F75</Link>, <Link href="/f87">F87</Link> and <Link href="/f99">F99</Link>.
       </p>
 
-      <h2>Is it safe?</h2>
-      <p>It sends only the settings AULA’s own software does, and never touches the firmware. Your settings stay in your browser, with no account.</p>
+      <h2 id="safe">Is it safe?</h2>
+      <p>
+        We worked out how AULA’s keyboards talk by reverse-engineering their stock firmware and AULA’s own controller software. The app sends the same kind of
+        settings that software does, and never touches the firmware.
+      </p>
+      <p>
+        So that it doesn’t break your keyboard, every change to the app is tested automatically against AULA’s firmware, running in an emulator. The tests check
+        that it understands what the app sends, keeps it, and that nothing but its settings is written. That firmware is the F87’s, over the 2.4 GHz dongle. It’s{' '}
+        <a href={`${SITE.repo}/tree/main/web/test/firmware`}>all on GitHub</a>.
+      </p>
+      <p>Your settings stay in your browser, with no account.</p>
 
       <h2>Which keyboards does it work with?</h2>
       <p>
-        The AULA F87 Pro has been used with it. The F87, <Link href="/f75">F75</Link> and <Link href="/f99">F99</Link> should work, but nobody has told us yet. See <Link href="/supported">what it supports</Link>, and how it compares with AULA’s own software.
+        The {KEYBOARDS}. See <Link href="/supported">what it supports</Link> for which have been tried for real, and how it compares with AULA’s own software.
       </p>
 
       <h2>Is this AULA’s official software?</h2>
