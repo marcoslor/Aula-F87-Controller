@@ -4,7 +4,8 @@ import { useEffect, useState, type ComponentProps, type ReactNode } from 'react'
 import { CODE_BADGE_MODE, CODE_BATTERY, LAYERS } from '@/lib/actions';
 import { EFFECTS, STRIP_MODES, effectInfo, gaugeOf } from '@/lib/effects';
 import { COLORFUL, DEFAULT_PALETTE, EFFECT_PER_KEY, PALETTE_SLOTS, STRIP, STRIP_SPEEDS, type EffectParams, type Strip, type StripId } from '@/lib/hid/protocol';
-import { PAINTS } from '@/lib/paints';
+import { MODELS } from '@/lib/models';
+import { paintsOf } from '@/lib/paints';
 import { editConfig } from '@/state/draft';
 import { levelsOf, shining, useStore } from '@/state/store';
 import { keyName } from './Board';
@@ -54,7 +55,7 @@ function KeyLights() {
     <div className="light">
       <div className="shelves" role="group" aria-label="Shelves">
         <Shelf name="Effects" on={shelf === 'keys'} lit={!painted && effect !== 0} onClick={() => open('keys')}>
-          <EffectLight lighting={lightingOf(draft, shown)} seed={99} />
+          <EffectLight model={draft.model} lighting={lightingOf(draft, shown)} seed={99} />
         </Shelf>
         <PaintedShelf on={shelf === 'paint'} lit={painted} onOpen={() => open('paint')} />
       </div>
@@ -99,14 +100,14 @@ function EffectShelf() {
       <div className="words" role="group" aria-label="Effect">
         {EFFECTS.map((e, i) => (
           <Word key={e.id} name={e.name} on={e.id === id} onClick={() => choose(e.id)} onTry={() => editConfig(draft, (c) => (c.effect = e.id))}>
-            <EffectLight lighting={lightingOf(draft, e.id)} seed={i + 1} />
+            <EffectLight model={draft.model} lighting={lightingOf(draft, e.id)} seed={i + 1} />
           </Word>
         ))}
       </div>
       <div className="tune" role="group" aria-label={`${info.name} settings`}>
         {params && (
           <div className="levels">
-            <Brightness value={params.brightness} onChange={(brightness) => setParams({ brightness })} onDone={endStroke} />
+            <Brightness stops={MODELS[draft.model].levels} value={params.brightness} onChange={(brightness) => setParams({ brightness })} onDone={endStroke} />
             {info.speed && <Speed value={params.speed} onChange={(speed) => setParams({ speed })} onDone={endStroke} />}
           </div>
         )}
@@ -152,6 +153,7 @@ function PaintedShelf({ on, lit, onOpen }: { on: boolean; lit: boolean; onOpen: 
   const calm = useCalm();
   const [over, setOver] = useState(false);
   const [turn, setTurn] = useState(0);
+  const ready = paintsOf(MODELS[draft.model]);
   const [moving, setMoving] = useState(false);
   const blank = draft.keyColors.size === 0;
   const cycling = !calm && (blank || over);
@@ -162,16 +164,16 @@ function PaintedShelf({ on, lit, onOpen }: { on: boolean; lit: boolean; onOpen: 
     if (!cycling) return;
     let t = setTimeout(function next() {
       setMoving(true);
-      setTurn((n) => (n + 1) % PAINTS.length);
+      setTurn((n) => (n + 1) % ready.length);
       t = setTimeout(next, TURN_MS);
     }, wait);
     return () => clearTimeout(t);
-  }, [cycling, wait]);
+  }, [cycling, wait, ready]);
 
-  const colors = blank || (over && moving) ? levelsOf(PAINTS[turn], tone) : draft.keyColors;
+  const colors = blank || (over && moving) ? levelsOf(ready[turn], tone) : draft.keyColors;
   return (
     <Shelf name="Painted" on={on} lit={lit} onClick={onOpen} onPointerEnter={() => (setOver(true), setMoving(false))} onPointerLeave={() => setOver(false)}>
-      <PaintLight colors={colors} />
+      <PaintLight model={draft.model} colors={colors} />
     </Shelf>
   );
 }
@@ -190,7 +192,7 @@ export function StripLights({ id }: { id: StripId }) {
   const strip = draft.config.strip(id);
   const info = STRIP_MODES[strip.mode];
   const tone = useTone();
-  const badge = id === 'badge';
+  const badge = id === 'badge' && MODELS[draft.model].gauge;
   const battery = badge && gauge === 'on';
   const change = (patch: Partial<Strip>) => edit((d) => editConfig(d, (c) => c.setStrip(id, { ...c.strip(id), ...patch })), `strip-${id}`);
 
@@ -267,7 +269,7 @@ function Shortcut({ code, does }: { code: number; does: string }) {
     if (key !== undefined) {
       return (
         <>
-          <strong>{id ? `${name} + ${keyName(key)}` : keyName(key)}</strong> {does}
+          <strong>{id ? `${name} + ${keyName(draft.model, key)}` : keyName(draft.model, key)}</strong> {does}
         </>
       );
     }

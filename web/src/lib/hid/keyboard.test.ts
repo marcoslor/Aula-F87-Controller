@@ -1,11 +1,10 @@
 import { expect, test } from 'bun:test';
-import { FACTORY_LAYERS } from '../actions';
+import { MODELS } from '../models';
 import device from './__fixtures__/device.json';
 import { Keyboard, PARTS, WrongKeyboardError } from './keyboard';
 import {
   CMD,
   Config,
-  F87_PRO,
   FRAME_DATA,
   Palette,
   Reassembler,
@@ -23,6 +22,8 @@ import {
 } from './protocol';
 import { BluetoothTransport, WiredTransport, WirelessTransport, type HidPort } from './transport';
 
+const FACTORY_LAYERS = MODELS.f87pro.factory;
+const F87_PRO = MODELS.f87pro.codes[0];
 const SIZES: Record<number, number> = { 1: 512, 2: 384, 3: 512, 4: 128, 9: 512 };
 
 interface Faults {

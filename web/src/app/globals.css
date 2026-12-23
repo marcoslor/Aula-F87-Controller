@@ -434,7 +434,7 @@ button:disabled {
 
 .keyboard-menu {
   inset: 62px var(--gutter) auto auto;
-  width: 268px;
+  width: 328px;
   margin: 0;
   padding: 12px;
   border: 0;
@@ -477,6 +477,28 @@ button:disabled {
 
 .keyboard-menu > button svg {
   width: 30px;
+}
+
+/* Every keyboard at the same scale, so the difference in size shows. */
+.models {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 4px;
+}
+
+.keyboard-menu .models button {
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: flex-end;
+  gap: 8px;
+  height: auto;
+  padding: 10px;
+  border-radius: 10px;
+}
+
+.board-shape {
+  display: block;
+  height: auto;
 }
 
 /* Where the thing it belongs to is. */
@@ -954,6 +976,16 @@ button:disabled {
   align-items: center;
   width: min(400px, 29%);
   pointer-events: none;
+}
+
+/* On the F75 the strip is at the left end of the board. */
+.strip-stage[data-side='left'] {
+  right: auto;
+  left: var(--gutter);
+}
+
+.strip-stage[data-side='left'] .words {
+  align-items: flex-end;
 }
 
 .strip-stage > * {

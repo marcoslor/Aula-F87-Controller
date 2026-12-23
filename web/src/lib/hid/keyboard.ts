@@ -1,11 +1,10 @@
 /** One connected keyboard: reads its state, writes changes, checks they stuck. */
 
 import type { LayerMap } from '../actions';
-import { KEYS } from '../layout';
+import { MODEL_CODE_SIZE, modelOf, type Model } from '../models';
 import {
   CMD,
   CONFIG_SIZE,
-  F87_PRO,
   FRAME_DATA,
   Config,
   KEY_COLORS_SIZE,
@@ -95,10 +94,10 @@ export interface Changes {
   macros?: readonly Macro[];
 }
 
-/** Other AULA keyboards share the F87 Pro's USB IDs, but keep their keys and settings elsewhere. */
+/** AULA's keyboards share their USB IDs, but each keeps its keys and settings its own way. */
 export class WrongKeyboardError extends HidError {
-  constructor() {
-    super('This doesn’t look like an F87 Pro, so nothing was changed on it. Other AULA keyboards don’t work here yet.');
+  constructor(name?: string) {
+    super(`${name ? `This is an AULA ${name}, which` : 'This keyboard'} doesn’t work here yet, so nothing was changed on it.`);
   }
 }
 
@@ -108,7 +107,7 @@ export class Keyboard {
   /** Told when the keyboard falls asleep in the middle of something, and when it is back. */
   onAsleep: ((asleep: boolean) => void) | null = null;
   private gaveUp = false;
-  private recognised = false;
+  private known: Model | null = null;
   private closed = false;
 
   constructor(
@@ -184,21 +183,22 @@ export class Keyboard {
     return next;
   }
 
-  /** Throws unless it says it is an F87 Pro. Nothing is written before that. */
-  private async recognise(): Promise<void> {
-    if (this.recognised) return;
+  /** Asks which keyboard it is. Throws if the app doesn't know it, and nothing is written before that. */
+  private async recognise(): Promise<Model> {
+    if (this.known) return this.known;
     // The OEM driver asks with a 1 over the cable and a 0 over the air.
     const arg = this.transport.kind === 'wired' ? 1 : 0;
-    let model: Uint8Array;
+    let says: Uint8Array;
     try {
-      model = await this.patiently(() => this.transport.read(CMD.identify, arg, F87_PRO.length));
+      says = await this.patiently(() => this.transport.read(CMD.identify, arg, MODEL_CODE_SIZE));
     } catch (e) {
       // It answers other questions but not this one.
       if (e instanceof AsleepError && !this.gaveUp && !this.closed && (await this.answers())) throw new WrongKeyboardError();
       throw e;
     }
-    if (!F87_PRO.every((b, i) => model[i] === b)) throw new WrongKeyboardError();
-    this.recognised = true;
+    const model = modelOf(says);
+    if (!model || typeof model === 'string') throw new WrongKeyboardError(model ?? undefined);
+    return (this.known = model);
   }
 
   private async readConfig(): Promise<Config> {
@@ -231,6 +231,11 @@ export class Keyboard {
     });
   }
 
+  /** Which keyboard it is. */
+  identify(): Promise<Model> {
+    return this.exclusive(() => this.recognise());
+  }
+
   /** Whether it is there right now. */
   answersNow(): Promise<boolean> {
     return this.exclusive(async () => (await this.answers()) || (await this.answers()));
@@ -259,6 +264,7 @@ export class Keyboard {
       const by = this.transport;
       if (!(by instanceof BluetoothTransport)) return null;
       const now = expected();
+      const { keys: all } = await this.recognise();
       const holds = async (cmd: number, arg: number, size: number, block: Uint8Array, used: number) =>
         (await by.sample(cmd, arg, size, 2)).agrees(block, used);
       const whole = async (cmd: number, arg: number, size: number, used: number, trailer: number | null) => {
@@ -276,7 +282,7 @@ export class Keyboard {
       if (part === 'keyColors') {
         if (await holds(CMD.getKeyColors, colorGroup, KEY_COLORS_SIZE, encodeKeyColors(now.keyColors), COLORS_USED)) return {};
         const block = await whole(CMD.getKeyColors, colorGroup, KEY_COLORS_SIZE, COLORS_USED, null);
-        return block && { keyColors: decodeKeyColors(block, KEYS.map((k) => k.index)) };
+        return block && { keyColors: decodeKeyColors(block, all.map((k) => k.index)) };
       }
       if (part === 'macros') {
         const macros = now.macros.length ? encodeMacros(now.macros) : new Uint8Array(MACRO_BLOCK_SIZE);
@@ -319,7 +325,7 @@ export class Keyboard {
 
   readAll(onProgress?: (fraction: number) => void): Promise<Snapshot> {
     return this.exclusive(async () => {
-      await this.recognise();
+      const model = await this.recognise();
       const config = await this.readConfig();
       onProgress?.(0.1);
 
@@ -339,7 +345,7 @@ export class Keyboard {
       return {
         config,
         palette: palette && new Palette(palette),
-        keyColors: colors && decodeKeyColors(colors, KEYS.map((k) => k.index)),
+        keyColors: colors && decodeKeyColors(colors, model.keys.map((k) => k.index)),
         layers,
         macros: await this.readMacros(),
       };

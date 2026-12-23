@@ -8,7 +8,7 @@
  */
 
 import { EFFECT_PER_KEY, STRIP, type RGB } from './hid/protocol';
-import { KEYS } from './layout';
+import type { Layout } from './layout';
 
 /** A full LED colour: degrees away from the pure hue, and how much white is in it, 0–1. */
 export interface Primary {
@@ -163,12 +163,17 @@ export type Target = keyof typeof TARGETS;
 const COLUMNS: readonly Target[] = ['red', 'green', 'blue', 'white', 'orange'];
 
 /** Three columns of keys for each colour, then the two blocks on the right. */
-export function targetAt(index: number): Target {
-  const k = KEYS.find((key) => key.index === index)!;
-  if (k.x >= 15) return k.y < 3.5 ? 'violet' : 'grey';
+export function targetAt({ byIndex }: Layout, index: number): Target {
+  const k = byIndex.get(index)!;
+  if (k.x >= 15) return k.row < 4 ? 'violet' : 'grey';
   return COLUMNS[Math.min(4, Math.floor((k.x + k.w / 2) / 3))];
 }
 
-export const TEST_COLORS: ReadonlyMap<number, RGB> = new Map(KEYS.map((k) => [k.index, TARGETS[targetAt(k.index)]]));
+const tests = new WeakMap<Layout, ReadonlyMap<number, RGB>>();
+export function testColors(layout: Layout): ReadonlyMap<number, RGB> {
+  const made = tests.get(layout) ?? new Map(layout.keys.map((k) => [k.index, TARGETS[targetAt(layout, k.index)]]));
+  tests.set(layout, made);
+  return made;
+}
 export const TEST_EFFECT = EFFECT_PER_KEY;
 export const NO_STRIP = { mode: STRIP.off, color: 0, brightness: 0, speed: 0 };

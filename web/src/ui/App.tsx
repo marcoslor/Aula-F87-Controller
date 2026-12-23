@@ -4,6 +4,8 @@ import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
 import { LAYERS, describe } from '@/lib/actions';
 import { COLORWAYS } from '@/lib/colorways';
 import { effectInfo } from '@/lib/effects';
+import { MODELS, type Model } from '@/lib/models';
+import { slotSide } from '@/scene/board-scene';
 import { EFFECT_PER_KEY, type Macro, type RGB } from '@/lib/hid/protocol';
 import { lookOf, type Draft } from '@/state/draft';
 import { MODES, isPainting, lookName, useStore, type Mode } from '@/state/store';
@@ -32,7 +34,7 @@ const PANELS: Record<Mode, () => React.ReactNode> = {
 };
 
 export function App() {
-  const { mode, zone, colorway, room, matching } = useStore();
+  const { mode, zone, colorway, room, matching, model } = useStore();
   const painting = useStore(isPainting);
   const stage = useRef<HTMLDivElement>(null);
   const [size, setSize] = useState({ w: 1280, h: 560 });
@@ -43,6 +45,8 @@ export function App() {
   const look = COLORWAYS[colorway][dim ? 'dim' : 'lit'];
 
   const strip = mode === 'light' && !matching && !narrow && (zone === 'badge' || zone === 'edge') ? zone : null;
+
+  const side = slotSide(MODELS[model]);
 
   useSession();
 
@@ -55,10 +59,10 @@ export function App() {
 
   const insets = useMemo(() => {
     if (narrow) return { top: 108, bottom: 10, left: 12, right: 12 };
-    const side = Math.max(40, size.w * 0.07);
+    const rim = Math.max(40, size.w * 0.07);
     // Words stand beside a strip, so the board makes room.
-    return { top: 64 + Math.max(8, size.h * 0.16 - 42), bottom: 38, left: strip ? 20 : side, right: strip ? Math.min(460, size.w * 0.32) : side };
-  }, [size, narrow, strip]);
+    return { top: 64 + Math.max(8, size.h * 0.16 - 42), bottom: 38, left: rim, right: rim, ...(strip && { [side === 'left' ? 'right' : 'left']: 20, [side]: Math.min(460, size.w * 0.32) }) };
+  }, [size, narrow, strip, side]);
 
   useEffect(() => {
     document.documentElement.style.setProperty('--page', look.field);
@@ -74,7 +78,7 @@ export function App() {
         <Board dim={dim} insets={insets} />
         <Header dim={dim} />
         {painting && !matching && !narrow && <PaintTools />}
-        {strip && <StripStage id={strip} />}
+        {strip && <StripStage id={strip} side={side} />}
         <SaveBar />
       </main>
       <Panel key={matching ? 'match' : mode} />
@@ -83,9 +87,9 @@ export function App() {
 }
 
 /** Small print doesn't work at this size, so long names fall back to the keycap label. */
-function shortest(code: number, macros: readonly Macro[]): string {
+function shortest(code: number, macros: readonly Macro[], strips: Model['strips']): string {
   if (!code) return '';
-  const { name, cap } = describe(code, macros);
+  const { name, cap } = describe(code, macros, strips);
   return name.length <= 16 ? name : cap;
 }
 
@@ -126,10 +130,10 @@ function Readout() {
         ? `${LAYERS[layer].name} layer`
         : keys.length > 1
           ? `${keys.length} keys`
-          : shortest(draft.layers[layer].get(keys[0]) ?? 0, draft.macros) || keyName(keys[0]);
+          : shortest(draft.layers[layer].get(keys[0]) ?? 0, draft.macros, MODELS[draft.model].strips) || keyName(draft.model, keys[0]);
   }
   if (mode === 'macros') word = draft.macros[macro]?.name || 'Macros';
-  if (mode === 'board') word = device.battery !== null ? `${device.battery}%` : 'F87 Pro';
+  if (mode === 'board') word = device.battery !== null ? `${device.battery}%` : MODELS[draft.model].name;
 
   if (matching) {
     word = MATCH_STEPS[matching.step].name;
@@ -155,10 +159,10 @@ function Readout() {
 }
 
 function Header({ dim }: { dim: boolean }) {
-  const { mode, setMode } = useStore();
+  const { mode, setMode, model } = useStore();
   return (
     <header className="header">
-      <h1 className="sr-only">AULA F87 Pro software</h1>
+      <h1 className="sr-only">AULA {MODELS[model].name} software</h1>
       <nav className="tabs" aria-label="Sections">
         {MODES.map((m) => (
           <button key={m.id} type="button" aria-pressed={m.id === mode} onClick={() => setMode(m.id)}>

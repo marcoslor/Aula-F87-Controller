@@ -7,7 +7,6 @@ import { Button, Pick } from './controls';
 import { Level } from './Level';
 import { OwnTabs, RemovedNote } from './Owned';
 import { ScenePreview } from './Preview';
-import { lightingOf } from './selectors';
 import { NewTile, OwnTile } from './Tile';
 import { readable } from './wire';
 
@@ -125,7 +124,7 @@ function download(label: string, data: unknown) {
   const url = URL.createObjectURL(new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' }));
   const a = document.createElement('a');
   a.href = url;
-  a.download = `${label.replace(/[^\w-]+/g, '-').toLowerCase() || 'f87-pro'}.json`;
+  a.download = `${label.replace(/[^\w-]+/g, '-').toLowerCase() || 'keyboard'}.json`;
   a.click();
   URL.revokeObjectURL(url);
 }
@@ -159,7 +158,7 @@ function Profiles() {
             onDelete={() => (setFresh(null), deleteProfile(p.id))}
             onClick={() => !on && take(p.id)}
           >
-            <ScenePreview lighting={lightingOf(p.draft)} badge={p.draft.config.strip('badge')} edge={p.draft.config.strip('edge')} seed={i + 80} />
+            <ScenePreview draft={p.draft} seed={i + 80} />
           </OwnTile>
         );
       })}

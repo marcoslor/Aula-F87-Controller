@@ -1,9 +1,10 @@
 /** The keyboard's settings as the app edits them, and what differs from the device. */
 
-import { FACTORY_LAYERS, macroCode, parseMacroCode, type LayerId, type LayerMap } from '@/lib/actions';
+import { macroCode, parseMacroCode, type LayerId, type LayerMap } from '@/lib/actions';
 import type { Changes, Snapshot } from '@/lib/hid/keyboard';
 import { STRIP_MODES, effectInfo } from '@/lib/effects';
-import { PAINTS } from '@/lib/paints';
+import { DEFAULT_MODEL, MODELS, isModelId, stripsOf, type ModelId } from '@/lib/models';
+import { paintsOf } from '@/lib/paints';
 import type { Scene } from '@/lib/scenes';
 import {
   COLORFUL,
@@ -29,11 +30,12 @@ import {
   type RGB,
   type StripId,
 } from '@/lib/hid/protocol';
-import { KEYS } from '@/lib/layout';
-import { NO_STRIP, TEST_COLORS, TEST_EFFECT, levelsFor, look, type Tone } from '@/lib/tone';
+import { NO_STRIP, TEST_EFFECT, levelsFor, look, testColors, type Tone } from '@/lib/tone';
 
 /** Treated as immutable: every edit makes a new one, which is what undo keeps. */
 export interface Draft {
+  /** The keyboard it is for. Another one keeps its keys in other places. */
+  model: ModelId;
   config: Config;
   palette: Palette;
   keyColors: ReadonlyMap<number, RGB>;
@@ -44,12 +46,16 @@ export interface Draft {
   setup?: string;
 }
 
-export function factoryDraft(macros: readonly Macro[] = []): Draft {
+export function factoryDraft(id: ModelId, macros: readonly Macro[] = []): Draft {
+  const { factory, levels } = MODELS[id];
+  const config = factoryConfig();
+  if (levels !== LEVELS) for (let effect = 1; effect <= MAX_EFFECT; effect++) config.setEffectParams(effect, { ...config.effectParams(effect), brightness: levels - 1 });
   return {
-    config: factoryConfig(),
+    model: id,
+    config,
     palette: Palette.factory(),
     keyColors: new Map(),
-    layers: FACTORY_LAYERS,
+    layers: factory,
     macros,
   };
 }
@@ -57,6 +63,7 @@ export function factoryDraft(macros: readonly Macro[] = []): Draft {
 /** Fills whatever the keyboard wouldn't report from what we last knew. */
 export function draftFromSnapshot(s: Snapshot, known: Draft): Draft {
   return {
+    model: known.model,
     config: s.config,
     palette: s.palette ?? known.palette,
     keyColors: s.keyColors ? withoutBlack(s.keyColors) : known.keyColors,
@@ -75,7 +82,7 @@ export function carryEdits(from: Draft, draft: Draft, to: Draft): Draft {
   const bytes = (a: Uint8Array, b: Uint8Array, c: Uint8Array) => c.map((v, i) => (a[i] === b[i] ? v : b[i]));
   const map = <T>(a: ReadonlyMap<number, T>, b: ReadonlyMap<number, T>, c: ReadonlyMap<number, T>) => {
     const out = new Map(c);
-    for (const { index } of KEYS) {
+    for (const { index } of MODELS[to.model].keys) {
       const v = b.get(index);
       if (String(a.get(index)) === String(v)) continue;
       if (v === undefined) out.delete(index);
@@ -84,6 +91,7 @@ export function carryEdits(from: Draft, draft: Draft, to: Draft): Draft {
     return out;
   };
   return {
+    model: to.model,
     config: new Config(bytes(from.config.bytes, draft.config.bytes, to.config.bytes)),
     palette: new Palette(bytes(from.palette.bytes, draft.palette.bytes, to.palette.bytes)),
     keyColors: map(from.keyColors, draft.keyColors, to.keyColors),
@@ -150,15 +158,16 @@ export function summary(changes: readonly Difference[]): string {
 /** What one edit did, in a few words, for the history. `named` knows what paints and profiles are called. */
 export function stepName(from: Draft, to: Draft, named: (id: string) => string | undefined = () => undefined): string {
   const [a, b] = [from.config, to.config];
+  const model = MODELS[to.model];
   if (to.setup !== from.setup) return `Profile: ${(to.setup && named(to.setup)) || 'none'}`;
   const [what] = differences(from, to);
   if (what?.id === 'keys' || what?.id === 'macros') {
-    const count = to.layers.reduce((n, layer, i) => n + changedKeys(from.layers[i], layer), 0);
+    const count = to.layers.reduce((n, layer, i) => n + changedKeys(to, from.layers[i], layer), 0);
     return count ? `Reassigned ${count === 1 ? '1 key' : `${count} keys`}` : 'Macros';
   }
-  for (const id of STRIPS) {
+  for (const id of stripsOf(model)) {
     const [p, q] = [a.strip(id), b.strip(id)];
-    const name = id === 'badge' ? 'Badge strip' : 'Side lights';
+    const name = model.strips[id];
     if (p.mode !== q.mode) return q.mode ? `${name}: ${STRIP_MODES[q.mode].name}` : `${name} off`;
     if (p.brightness !== q.brightness) return `${name} brightness`;
     if (p.speed !== q.speed) return `${name} speed`;
@@ -174,7 +183,7 @@ export function stepName(from: Draft, to: Draft, named: (id: string) => string |
     return `${name} colour`;
   }
   if (a.paintBrightness !== b.paintBrightness) return 'Paint brightness';
-  const painted = KEYS.filter((k) => String(from.keyColors.get(k.index)) !== String(to.keyColors.get(k.index))).length;
+  const painted = model.keys.filter((k) => String(from.keyColors.get(k.index)) !== String(to.keyColors.get(k.index))).length;
   const paint = to.paint && named(to.paint);
   if (a.effect !== b.effect || (painted && to.paint !== from.paint)) return paint ? `Paint: ${paint}` : 'Paint';
   if (painted) return `Painted ${painted === 1 ? '1 key' : `${painted} keys`}`;
@@ -194,11 +203,12 @@ export function differences(base: Draft, draft: Draft): Difference[] {
   else if (paint && effectDiffers) out.push({ id: 'effect', label: 'Effects, not in use' });
   else if (effectDiffers) out.push({ id: 'effect', label: b.effect === EFFECT_OFF ? 'Key lights off' : `${effectInfo(b.effect).name} effect` });
   else if (dimmed) out.push({ id: 'colors', label: 'Paint brightness' });
-  for (const id of STRIPS) {
-    if (JSON.stringify(a.strip(id)) !== JSON.stringify(b.strip(id))) out.push({ id: 'strips', label: id === 'badge' ? 'Badge strip' : 'Side lights' });
+  const model = MODELS[draft.model];
+  for (const id of stripsOf(model)) {
+    if (JSON.stringify(a.strip(id)) !== JSON.stringify(b.strip(id))) out.push({ id: 'strips', label: model.strips[id]! });
   }
 
-  const keys = draft.layers.reduce((n, layer, i) => n + changedKeys(base.layers[i], layer), 0);
+  const keys = draft.layers.reduce((n, layer, i) => n + changedKeys(draft, base.layers[i], layer), 0);
   if (keys) out.push({ id: 'keys', label: keys === 1 ? '1 key' : `${keys} keys` });
   if (!sameMacros(base.macros, draft.macros)) out.push({ id: 'macros', label: 'Macros' });
 
@@ -208,8 +218,8 @@ export function differences(base: Draft, draft: Draft): Difference[] {
   return out;
 }
 
-function changedKeys(a: LayerMap, b: LayerMap): number {
-  return KEYS.filter((k) => (a.get(k.index) ?? 0) !== (b.get(k.index) ?? 0)).length;
+function changedKeys({ model }: Draft, a: LayerMap, b: LayerMap): number {
+  return MODELS[model].keys.filter((k) => (a.get(k.index) ?? 0) !== (b.get(k.index) ?? 0)).length;
 }
 
 /** Only what has to be sent. An effect always travels with its palette, as in the OEM app. */
@@ -247,7 +257,7 @@ export function swapKeys(d: Draft, layer: LayerId, a: number, b: number): Draft 
 export function assign(d: Draft, layer: LayerId, keys: Iterable<number>, code: KeyCode | 'factory'): Draft {
   const next = new Map(d.layers[layer]);
   for (const k of keys) {
-    const value = code === 'factory' ? (FACTORY_LAYERS[layer].get(k) ?? 0) : code;
+    const value = code === 'factory' ? (MODELS[d.model].factory[layer].get(k) ?? 0) : code;
     if (value) next.set(k, value);
     else next.delete(k);
   }
@@ -261,7 +271,7 @@ export function removeMacro(d: Draft, id: number): Draft {
     for (const [key, code] of layer) {
       const t = parseMacroCode(code);
       if (!t || t.macro < id) continue;
-      const value = t.macro === id ? (FACTORY_LAYERS[l].get(key) ?? 0) : macroCode({ ...t, macro: t.macro - 1 });
+      const value = t.macro === id ? (MODELS[d.model].factory[l].get(key) ?? 0) : macroCode({ ...t, macro: t.macro - 1 });
       if (value) next.set(key, value);
       else next.delete(key);
     }
@@ -276,10 +286,10 @@ export function removeMacro(d: Draft, id: number): Draft {
 export function testDraft(d: Draft): Draft {
   const lit = editConfig(d, (c) => {
     c.effect = TEST_EFFECT;
-    c.paintBrightness = 4;
+    c.paintBrightness = MODELS[d.model].levels - 1;
     for (const id of STRIPS) c.setStrip(id, NO_STRIP);
   });
-  return { ...lit, keyColors: TEST_COLORS };
+  return { ...lit, keyColors: testColors(MODELS[d.model]) };
 }
 
 /** Changes every colour so that it looks, by the new match, the way it did by the old one. */
@@ -300,7 +310,7 @@ export function lookOf(d: Draft): string {
   const params = effect >= 1 && effect <= MAX_EFFECT ? d.config.effectParams(effect) : null;
   const colors = params && Array.from({ length: PALETTE_SLOTS }, (_, slot) => d.palette.get(effect, slot));
   const paint = effect === EFFECT_PER_KEY ? [d.config.paintBrightness, bytesToHex(encodeKeyColors(d.keyColors))] : null;
-  return JSON.stringify([effect, params, colors, paint, STRIPS.map((id) => d.config.strip(id))]);
+  return JSON.stringify([effect, params, colors, paint, stripsOf(MODELS[d.model]).map((id) => d.config.strip(id))]);
 }
 
 /** Lights `d` the way `look` is. Everything else stays, other effects' settings too. */
@@ -318,22 +328,33 @@ export function withLook(d: Draft, look: Draft): Draft {
   return { ...next, palette, ...(effect === EFFECT_PER_KEY && { keyColors: look.keyColors, paint: undefined }) };
 }
 
+/** The lighting of a draft for one keyboard, on another. Painted keys stay behind, as they are somewhere else there. */
+export function carryLights(from: Draft, to: Draft): Draft {
+  const { effect } = from.config;
+  if (effect === EFFECT_PER_KEY) return to;
+  const lit = withLook(to, from);
+  if (effect < 1 || effect > MAX_EFFECT) return lit;
+  const share = from.config.effectParams(effect).brightness / (MODELS[from.model].levels - 1);
+  return editConfig(lit, (c) => c.setEffectParams(effect, { ...c.effectParams(effect), brightness: Math.round(share * (MODELS[to.model].levels - 1)) }));
+}
+
 /** A ready-made scene as a draft, on the switches it's matched to. Its colour goes in the first of the effect's. */
-export function sceneDraft(scene: Scene, tone: Tone): Draft {
-  const d = factoryDraft();
+export function sceneDraft(scene: Scene, tone: Tone, id: ModelId): Draft {
+  const d = factoryDraft(id);
+  const model = MODELS[id];
+  const brightness = model.levels - 1;
   const { keys } = scene;
-  const paint = 'paint' in keys ? PAINTS.find((p) => p.id === keys.paint)! : null;
+  const paint = 'paint' in keys ? paintsOf(model).find((p) => p.id === keys.paint)! : null;
   const palette = d.palette.clone();
   if (!('paint' in keys) && keys.color) palette.set(keys.effect, 0, levelsFor(tone, keys.color));
   const lit = editConfig(d, (c) => {
-    c.setStrip('badge', scene.badge);
-    c.setStrip('edge', scene.edge);
+    for (const strip of stripsOf(model)) c.setStrip(strip, scene[strip]);
     if ('paint' in keys) {
       c.effect = EFFECT_PER_KEY;
-      c.paintBrightness = LEVELS - 1;
+      c.paintBrightness = brightness;
     } else {
       c.effect = keys.effect;
-      c.setEffectParams(keys.effect, { brightness: LEVELS - 1, speed: keys.speed, slot: keys.color ? 0 : COLORFUL, reverse: keys.reverse ?? false });
+      c.setEffectParams(keys.effect, { brightness, speed: keys.speed, slot: keys.color ? 0 : COLORFUL, reverse: keys.reverse ?? false });
     }
   });
   return { ...lit, palette, keyColors: paint ? new Map([...paint.colors].map(([key, c]) => [key, levelsFor(tone, c)])) : new Map() };
@@ -343,8 +364,11 @@ export function sceneDraft(scene: Scene, tone: Tone): Draft {
 
 /** A draft as plain JSON, for browser storage and exported files. */
 export interface SavedDraft {
+  /** From when the app only knew the F87 Pro. */
   format: 'aula-f87-pro';
   version: 1;
+  /** An F87 Pro if it doesn't say. */
+  model?: ModelId;
   config: string;
   palette: string;
   keyColors: string;
@@ -358,6 +382,7 @@ export function saveDraft(d: Draft): SavedDraft {
   return {
     format: 'aula-f87-pro',
     version: 1,
+    model: d.model,
     config: bytesToHex(d.config.bytes),
     palette: bytesToHex(d.palette.bytes),
     keyColors: bytesToHex(encodeKeyColors(d.keyColors)),
@@ -371,7 +396,9 @@ export function saveDraft(d: Draft): SavedDraft {
 /** Throws unless the data is a complete, valid profile. */
 export function loadDraft(data: unknown): Draft {
   const s = data as SavedDraft;
-  if (s?.format !== 'aula-f87-pro' || s.version !== 1) throw new Error('This file isn’t an F87 Pro profile.');
+  if (s?.format !== 'aula-f87-pro' || s.version !== 1) throw new Error('This file isn’t a keyboard profile.');
+  const model = s.model ?? DEFAULT_MODEL;
+  if (!isModelId(model)) throw new Error('This profile is for a keyboard this version doesn’t know. Reload the page and try again.');
   const broken = new Error('This profile is damaged and can’t be used.');
   try {
     const config = hexToBytes(s.config);
@@ -389,9 +416,10 @@ export function loadDraft(data: unknown): Draft {
       s.macros.every(isMacro);
     if (!ok) throw broken;
     return {
+      model,
       config: new Config(config),
       palette: new Palette(palette),
-      keyColors: withoutBlack(decodeKeyColors(colors, KEYS.map((k) => k.index))),
+      keyColors: withoutBlack(decodeKeyColors(colors, MODELS[model].keys.map((k) => k.index))),
       layers: layers.map(decodeMatrix),
       macros: s.macros,
       ...(typeof s.paint === 'string' && { paint: s.paint }),

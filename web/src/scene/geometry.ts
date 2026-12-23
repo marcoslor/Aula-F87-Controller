@@ -1,7 +1,9 @@
 /** Keycap and case shapes. One unit is one key (19.05 mm). */
 
 import * as THREE from 'three';
-import { BOARD_H, BOARD_W, type Key } from '@/lib/layout';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import type { Key } from '@/lib/layout';
+import type { Model } from '@/lib/models';
 
 const CORNER = 5;
 const SPAN = 8;
@@ -62,13 +64,15 @@ function ring(hw: number, hd: number, r: number): Point[] {
 /**
  * A sculpted keycap, centred on its key with the bottom edge at y = 0.
  * Attributes: `uv` into the legend texture, `aInfo` = (key slot, height 0–1,
- * 1 on the rounded top edge).
+ * 1 on the rounded top edge, where its cell starts from the top of the board).
  */
-export function keycapGeometry(key: Key, slot: number): THREE.BufferGeometry {
-  const { h, tilt, front, back: rear } = PROFILE[key.y];
+export function keycapGeometry(key: Key, slot: number, board: { width: number; height: number }): THREE.BufferGeometry {
+  // Tall ones are shaped like the row they start in, but stand level.
+  const { h, tilt: lean, front, back: rear } = PROFILE[key.row];
+  const tilt = key.h > 1 ? lean / 2 : lean;
   const space = key.code === 'Space';
   const hw = key.w / 2 - 0.028;
-  const hd = 0.472;
+  const hd = key.h / 2 - 0.028;
   const topW = hw - SIDE_INSET;
   const topD = hd - (front + rear) / 2;
   const back = -(front - rear) / 2;
@@ -104,11 +108,13 @@ export function keycapGeometry(key: Key, slot: number): THREE.BufferGeometry {
   }
   // Top, shrinking onto the key's centre line.
   const spine = Math.max(0, topW - topD);
+  const ridge = Math.max(0, topD - topW);
   const rim = ring(topW - FILLET * 0.6, topD - FILLET * 0.6, TOP_CORNER - 0.01);
   for (const s of [0.97, 0.86, 0.66, 0.44, 0.22, 0]) {
     const points = rim.map(([x, z]): Point => {
       const cx = Math.max(-spine, Math.min(spine, x));
-      return [cx + (x - cx) * s, z * s + back];
+      const cz = Math.max(-ridge, Math.min(ridge, z));
+      return [cx + (x - cx) * s, cz + (z - cz) * s + back];
     });
     rings.push({ points, y: (x, z) => surface(x, z - back), height: 1, edge: 0, inset: 1 });
   }
@@ -118,15 +124,16 @@ export function keycapGeometry(key: Key, slot: number): THREE.BufferGeometry {
   const uv: number[] = [];
   const info: number[] = [];
   const cx = key.x + key.w / 2;
-  const cz = key.y + 0.5;
+  const cz = key.y + key.h / 2;
+  const faceD = LEGEND_FACE.d + (key.h - 1) / 2;
   for (const r of rings) {
     const fit = (from: number, to: number) => 1 + (to / from - 1) * r.inset;
     for (const [x, z] of r.points) {
       position.push(x, r.y(x, z), z);
       const u = x * fit(topW, hw - LEGEND_FACE.inset);
-      const v = (z - back * r.inset) * fit(topD, LEGEND_FACE.d) + LEGEND_FACE.back * r.inset;
-      uv.push((cx + u) / BOARD_W, 1 - (cz + v) / BOARD_H);
-      info.push(slot, r.height, r.edge);
+      const v = (z - back * r.inset) * fit(topD, faceD) + LEGEND_FACE.back * r.inset;
+      uv.push((cx + u) / board.width, 1 - (cz + v) / board.height);
+      info.push(slot, r.height, r.edge, key.y);
     }
   }
   const index: number[] = [];
@@ -140,7 +147,7 @@ export function keycapGeometry(key: Key, slot: number): THREE.BufferGeometry {
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.Float32BufferAttribute(position, 3));
   g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
-  g.setAttribute('aInfo', new THREE.Float32BufferAttribute(info, 3));
+  g.setAttribute('aInfo', new THREE.Float32BufferAttribute(info, 4));
   g.setIndex(index);
   g.computeVertexNormals();
   return g;
@@ -148,26 +155,125 @@ export function keycapGeometry(key: Key, slot: number): THREE.BufferGeometry {
 
 // ── Case ────────────────────────────────────────────────────────────────────
 
-export const CASE = { x0: -0.42, x1: BOARD_W + 0.42, z0: -0.5, z1: BOARD_H + 0.62, radius: 0.5 };
+const M = 0.02;
 
-/** Shapes are drawn with y pointing away from the typist, then laid flat. */
-function outline(grow: number): THREE.Shape {
-  const x0 = CASE.x0 - grow;
-  const x1 = CASE.x1 + grow;
-  const y0 = -CASE.z1 - grow;
-  const y1 = -CASE.z0 + grow;
-  const r = CASE.radius + grow;
-  const s = new THREE.Shape();
-  s.moveTo(x0 + r, y0);
-  s.lineTo(x1 - r, y0);
-  s.absarc(x1 - r, y0 + r, r, -Math.PI / 2, 0, false);
-  s.lineTo(x1, y1 - r);
-  s.absarc(x1 - r, y1 - r, r, 0, Math.PI / 2, false);
-  s.lineTo(x0 + r, y1);
-  s.absarc(x0 + r, y1 - r, r, Math.PI / 2, Math.PI, false);
-  s.lineTo(x0, y0 + r);
-  s.absarc(x0 + r, y0 + r, r, Math.PI, Math.PI * 1.5, false);
-  return s;
+/**
+ * The openings the keys sit in, as corners. On the F87 the F row shares the main
+ * block's opening; on the others it has its own, with a bar of case between.
+ */
+const WELLS: Record<Model['id'], Point[][]> = (() => {
+  const box = (x0: number, z0: number, x1: number, z1: number, m = 0.035): Point[] => [[x0 - m, z0 - m], [x1 + m, z0 - m], [x1 + m, z1 + m], [x0 - m, z1 + m]];
+  const f87: Point[][] = [
+    [
+      [-M, -M],
+      [1 + M, -M],
+      [1 + M, 1 - M],
+      [2 - M, 1 - M],
+      [2 - M, -M],
+      [6 + M, -M],
+      [6 + M, 1 - M],
+      [6.5 - M, 1 - M],
+      [6.5 - M, -M],
+      [10.5 + M, -M],
+      [10.5 + M, 1 - M],
+      [11 - M, 1 - M],
+      [11 - M, -M],
+      [15 + M, -M],
+      [15 + M, 6 + M],
+      [-M, 6 + M],
+    ],
+    box(15.25, 0, 18.25, 3, M),
+    [
+      [16.25 - M, 4 - M],
+      [17.25 + M, 4 - M],
+      [17.25 + M, 5 - M],
+      [18.25 + M, 5 - M],
+      [18.25 + M, 6 + M],
+      [15.25 - M, 6 + M],
+      [15.25 - M, 5 - M],
+      [16.25 - M, 5 - M],
+    ],
+  ];
+  const m = 0.035;
+  const f75: Point[][] = [
+    box(0, 0, 1, 1),
+    box(2, 0, 6, 1),
+    box(6.31, 0, 10.31, 1),
+    box(10.62, 0, 14.62, 1),
+    // A tongue of case comes up between Ctrl and the left arrow.
+    [
+      [-m, 1.33 - m],
+      [16 + m, 1.33 - m],
+      [16 + m, 6.33 + m],
+      [13 - m, 6.33 + m],
+      [13 - m, 5.33 + m],
+      [12.5 + m, 5.33 + m],
+      [12.5 + m, 6.33 + m],
+      [-m, 6.33 + m],
+    ],
+  ];
+  const f99: Point[][] = [
+    box(0, 0, 1, 1),
+    box(1.26, 0, 5.26, 1),
+    box(5.5, 0, 9.5, 1),
+    box(9.74, 0, 13.74, 1),
+    box(14, 0, 15, 1),
+    box(15.45, 0, 19.45, 1),
+    [
+      [-m, 1.35 - m],
+      [15 + m, 1.35 - m],
+      [15 + m, 4.35 + m],
+      [14 + m, 4.35 + m],
+      [14 + m, 5.35 + m],
+      [13 + m, 5.35 + m],
+      [13 + m, 6.35 + m],
+      [-m, 6.35 + m],
+    ],
+    [
+      [14.23 - m, 4.49 - m],
+      [15.23 + m, 4.49 - m],
+      [15.23 + m, 5.49 - m],
+      [16.23 + m, 5.49 - m],
+      [16.23 + m, 6.49 + m],
+      [13.23 - m, 6.49 + m],
+      [13.23 - m, 5.49 - m],
+      [14.23 - m, 5.49 - m],
+    ],
+    [
+      [15.45 - m, 1.35 - m],
+      [19.45 + m, 1.35 - m],
+      [19.45 + m, 6.35 + m],
+      [16.45 - m, 6.35 + m],
+      [16.45 - m, 5.35 + m],
+      [15.45 - m, 5.35 + m],
+    ],
+  ];
+  return { f87pro: f87, f87, f75, f99 };
+})();
+
+const WELL_CORNER = 0.07;
+/** How deep the plate under the keys is. */
+export const PLATE_Y = -0.5;
+/** How far the base sits in from the shell, on the F87. */
+const BASE_INSET = 0.1;
+
+/** The desk under the board: `y = desk.y + desk.slope * z`, with z from the middle of the board. */
+export interface Desk {
+  y: number;
+  slope: number;
+}
+
+/** The outside of the case, in key units from the top left key. */
+export interface CaseShape {
+  x0: number;
+  x1: number;
+  z0: number;
+  z1: number;
+  radius: number;
+  desk: Desk;
+  /** The part around the keys, and the rest. They can have different colours. */
+  top: THREE.BufferGeometry[];
+  bottom: THREE.BufferGeometry[];
 }
 
 /** An opening with its corners rounded off. */
@@ -186,104 +292,40 @@ function hole(points: Point[]): THREE.Path {
   return path;
 }
 
-const WELL_CORNER = 0.07;
-/** How deep the plate under the keys is. */
-export const PLATE_Y = -0.5;
+type Outside = Pick<CaseShape, 'x0' | 'x1' | 'z0' | 'z1' | 'radius'>;
 
-const M = 0.02;
-
-/** The openings the keys sit in: main block with the F row, navigation, arrows. */
-const WELLS: Point[][] = [
-  [
-    [-M, -M],
-    [1 + M, -M],
-    [1 + M, 1 - M],
-    [2 - M, 1 - M],
-    [2 - M, -M],
-    [6 + M, -M],
-    [6 + M, 1 - M],
-    [6.5 - M, 1 - M],
-    [6.5 - M, -M],
-    [10.5 + M, -M],
-    [10.5 + M, 1 - M],
-    [11 - M, 1 - M],
-    [11 - M, -M],
-    [15 + M, -M],
-    [15 + M, 6 + M],
-    [-M, 6 + M],
-  ],
-  [
-    [15.25 - M, -M],
-    [18.25 + M, -M],
-    [18.25 + M, 3 + M],
-    [15.25 - M, 3 + M],
-  ],
-  [
-    [16.25 - M, 4 - M],
-    [17.25 + M, 4 - M],
-    [17.25 + M, 5 - M],
-    [18.25 + M, 5 - M],
-    [18.25 + M, 6 + M],
-    [15.25 - M, 6 + M],
-    [15.25 - M, 5 - M],
-    [16.25 - M, 5 - M],
-  ],
-];
-
-function lay(g: THREE.BufferGeometry, top: number): THREE.BufferGeometry {
+/** The top of the case with its openings, `inset` keys in. Shapes are drawn with y pointing away from the typist, then laid flat. */
+function plateau(out: Outside, inset: number, wells: Point[][]): THREE.BufferGeometry {
+  const x0 = out.x0 + inset;
+  const x1 = out.x1 - inset;
+  const y0 = -out.z1 + inset;
+  const y1 = -out.z0 - inset;
+  const r = Math.max(0.05, out.radius - inset);
+  const s = new THREE.Shape();
+  s.moveTo(x0 + r, y0);
+  s.lineTo(x1 - r, y0);
+  s.absarc(x1 - r, y0 + r, r, -Math.PI / 2, 0, false);
+  s.lineTo(x1, y1 - r);
+  s.absarc(x1 - r, y1 - r, r, 0, Math.PI / 2, false);
+  s.lineTo(x0 + r, y1);
+  s.absarc(x0 + r, y1 - r, r, Math.PI / 2, Math.PI, false);
+  s.lineTo(x0, y0 + r);
+  s.absarc(x0 + r, y0 + r, r, Math.PI, Math.PI * 1.5, false);
+  s.holes.push(...wells.map(hole));
+  const g = new THREE.ExtrudeGeometry(s, { depth: 0.52, bevelEnabled: true, bevelSize: 0.005, bevelThickness: 0.005, bevelOffset: -0.005, bevelSegments: 1, curveSegments: 20 });
   g.computeBoundingBox();
-  g.translate(0, 0, top - g.boundingBox!.max.z);
+  g.translate(0, 0, -g.boundingBox!.max.z);
   g.rotateX(-Math.PI / 2);
   return g;
 }
 
-/**
- * The edge of the case, from the plate outward: a small step down, a narrow
- * ledge, a chamfer, then the wall. Every edge is sharp.
- */
-const LIP = { step: 0.025, ledge: 0.08, out: 0.12, down: 0.11 };
-
-export function caseTopGeometry(): THREE.BufferGeometry {
-  const s = outline(-(LIP.ledge + LIP.out));
-  s.holes.push(...WELLS.map(hole));
-  return lay(
-    new THREE.ExtrudeGeometry(s, { depth: 0.52, bevelEnabled: true, bevelSize: 0.005, bevelThickness: 0.005, bevelOffset: -0.005, bevelSegments: 1, curveSegments: 20 }),
-    0,
-  );
-}
-
-// Measured from a photo of the side. Seen from there the case is a wedge: the
-// keys lean toward you, and the desk is further below them at the back.
-
-/** The desk under the board: `y = DESK.y + DESK.slope * z`, with z from the middle of the board. */
-export const DESK = { y: -1.3, slope: 0.0911 };
-
-/** How far a depth on the board is from the front edge of the case. */
-const fromFront = (z: number) => CASE.z1 - z;
-
-/** The lower edge of the upper shell, below the tops of the wells. It steps down near the back. */
-export function shellEdge(z: number): number {
-  const s = fromFront(z);
-  const straight = (s: number) => {
-    if (s < 4.86) return 0.6 + s * 0.0514;
-    if (s < 5.49) return 0.85 + ((s - 4.86) / 0.63) * 0.315;
-    return 1.165 + (s - 5.49) * 0.058;
-  };
-  // Averaged over a short stretch, which rounds the two corners of the step.
-  let sum = 0;
-  for (let i = -4; i <= 4; i++) sum += straight(s + i * 0.045);
-  return -sum / 9;
-}
-
-const floorAt = (z: number) => -(0.92 + fromFront(z) * 0.0911);
-
-/** The outline of the case, `inset` keys in, with points close enough to follow the step. */
-function plan(inset: number): Point[] {
-  const r = Math.max(0.05, CASE.radius - inset);
-  const x0 = CASE.x0 + inset;
-  const x1 = CASE.x1 - inset;
-  const z0 = CASE.z0 + inset;
-  const z1 = CASE.z1 - inset;
+/** The outline of the case, `inset` keys in, with points close enough to follow the F87's step. */
+function plan(out: Outside, inset: number): Point[] {
+  const r = Math.max(0.05, out.radius - inset);
+  const x0 = out.x0 + inset;
+  const x1 = out.x1 - inset;
+  const z0 = out.z0 + inset;
+  const z1 = out.z1 - inset;
   const points: Point[] = [];
   const corner = (cx: number, cz: number, start: number) => {
     for (let i = 0; i <= 14; i++) {
@@ -309,14 +351,14 @@ function plan(inset: number): Point[] {
 type Level = [inset: number, y: (z: number) => number];
 
 /** Walls through a stack of outlines. Separate stacks meet in a hard edge. */
-function walls(stacks: Level[][]): THREE.BufferGeometry {
+function walls(out: Outside, stacks: Level[][]): THREE.BufferGeometry {
   const position: number[] = [];
   const index: number[] = [];
   for (const stack of stacks) {
     const first = position.length / 3;
     let n = 0;
     for (const [inset, y] of stack) {
-      const points = plan(inset);
+      const points = plan(out, inset);
       n = points.length;
       for (const [x, z] of points) position.push(x, y(z), z);
     }
@@ -335,54 +377,127 @@ function walls(stacks: Level[][]): THREE.BufferGeometry {
   return g;
 }
 
-/** The upper shell, around the plate the wells are cut in. */
-export function caseShellGeometry(): THREE.BufferGeometry {
-  const ledge = () => -LIP.step;
-  const wall = () => -LIP.step - LIP.down;
-  return walls([
-    [
-      [LIP.out + LIP.ledge + 0.02, ledge],
-      [LIP.out, ledge],
-    ],
-    [
-      [LIP.out, ledge],
-      [0, wall],
-    ],
-    [
-      [0, wall],
-      [0, (z) => shellEdge(z) + 0.012],
-      [0.012, shellEdge],
-    ],
-    [
-      [0.012, shellEdge],
-      [0.3, shellEdge],
-    ],
-  ]);
+/** A quarter turn from flat to upright: `n` steps, as how far in and how far down. */
+const round = (n: number): Point[] => Array.from({ length: n + 1 }, (_, i) => [1 - Math.sin((i / n) * (Math.PI / 2)), 1 - Math.cos((i / n) * (Math.PI / 2))]);
+
+export function caseOf(model: Model): CaseShape {
+  return model.slot ? trayCase(model) : f87Case(model);
 }
 
-/** How far the base sits in from the shell. */
-const BASE_INSET = 0.1;
+/**
+ * The F75 and F99, measured from photos: a plain tray, thicker at the back, with
+ * a rounded rim, and a frame around the keys standing a little proud of it.
+ */
+function trayCase(model: Model): CaseShape {
+  const out = { x0: -0.47, x1: model.width + 0.45, z0: -0.47, z1: model.height + 0.45, radius: 0.36 };
+  const frame = 0.19;
+  const proud = 0.075;
+  const slope = 0.057;
+  const floor = (z: number) => -(0.98 + (out.z1 - z) * slope);
+  const bend = round(6);
+  const top = [
+    plateau(out, frame + 0.05, WELLS[model.id]),
+    walls(out, [[...bend.map(([inward, down]): Level => [frame + inward * 0.055, () => -down * proud]), [frame, () => -proud - 0.02]]]),
+  ];
+  const rim = -proud;
+  const bottom = [
+    walls(out, [
+      [
+        [frame + 0.02, () => rim],
+        [0.12, () => rim],
+        // The rim is rounded generously, and the wall drops straight from it.
+        ...bend.map(([inward, down]): Level => [inward * 0.12, () => rim - down * 0.13]),
+        [0, (z) => floor(z) + 0.2],
+        ...[...bend].reverse().map(([inward, down]): Level => [inward * 0.12, (z) => floor(z) + down * 0.16]),
+        [0.4, floor],
+      ],
+    ]),
+  ];
+  const middle = model.height / 2;
+  return { ...out, desk: { y: floor(middle) - 0.09, slope }, top, bottom };
+}
 
-/** The base under the shell, tapering at the bottom. */
-export function caseBaseGeometry(): THREE.BufferGeometry {
-  const bevel = (z: number) => floorAt(z) + 0.17;
-  return walls([
-    [
-      [BASE_INSET, (z) => shellEdge(z) + 0.05],
-      [BASE_INSET, (z) => bevel(z) + 0.02],
-      [BASE_INSET + 0.015, (z) => bevel(z) - 0.02],
-      [BASE_INSET + 0.17, (z) => floorAt(z) + 0.02],
-      [BASE_INSET + 0.22, floorAt],
+// ── The F87's ───────────────────────────────────────────────────────────────
+
+/**
+ * The edge of the case, from the plate outward: a small step down, a narrow
+ * ledge, a chamfer, then the wall. Every edge is sharp.
+ */
+const LIP = { step: 0.025, ledge: 0.08, out: 0.12, down: 0.11 };
+const F87_FRONT = 6.62;
+
+// Measured from a photo of the side. Seen from there the case is a wedge: the
+// keys lean toward you, and the desk is further below them at the back.
+
+/** How far a depth on the board is from the front edge of the case. */
+const fromFront = (z: number) => F87_FRONT - z;
+
+/** The lower edge of the upper shell, below the tops of the wells. It steps down near the back. */
+function shellEdge(z: number): number {
+  const s = fromFront(z);
+  const straight = (s: number) => {
+    if (s < 4.86) return 0.6 + s * 0.0514;
+    if (s < 5.49) return 0.85 + ((s - 4.86) / 0.63) * 0.315;
+    return 1.165 + (s - 5.49) * 0.058;
+  };
+  // Averaged over a short stretch, which rounds the two corners of the step.
+  let sum = 0;
+  for (let i = -4; i <= 4; i++) sum += straight(s + i * 0.045);
+  return -sum / 9;
+}
+
+function f87Case(model: Model): CaseShape {
+  const out = { x0: -0.42, x1: model.width + 0.42, z0: -0.5, z1: F87_FRONT, radius: 0.5 };
+  const ledge = () => -LIP.step;
+  const wall = () => -LIP.step - LIP.down;
+  const floor = (z: number) => -(0.92 + fromFront(z) * 0.0911);
+  const bevel = (z: number) => floor(z) + 0.17;
+  return {
+    ...out,
+    desk: { y: -1.3, slope: 0.0911 },
+    top: [
+      plateau(out, LIP.ledge + LIP.out, WELLS[model.id]),
+      walls(out, [
+        [
+          [LIP.out + LIP.ledge + 0.02, ledge],
+          [LIP.out, ledge],
+        ],
+        [
+          [LIP.out, ledge],
+          [0, wall],
+        ],
+        [
+          [0, wall],
+          [0, (z) => shellEdge(z) + 0.012],
+          [0.012, shellEdge],
+        ],
+        [
+          [0.012, shellEdge],
+          [0.3, shellEdge],
+        ],
+      ]),
     ],
-  ]);
+    // Under the shell, tapering at the bottom.
+    bottom: [
+      walls(out, [
+        [
+          [BASE_INSET, (z) => shellEdge(z) + 0.05],
+          [BASE_INSET, (z) => bevel(z) + 0.02],
+          [BASE_INSET + 0.015, (z) => bevel(z) - 0.02],
+          [BASE_INSET + 0.17, (z) => floor(z) + 0.02],
+          [BASE_INSET + 0.22, floor],
+        ],
+      ]),
+    ],
+  };
 }
 
 /** The light bar in each side: a slot just under the shell, cut off by the step in it. */
-export const BAR = { front: CASE.z1 - 0.51, back: CASE.z1 - 5.3, h: 0.13, gap: 0.015 };
+export const BAR = { front: F87_FRONT - 0.51, back: F87_FRONT - 5.3, h: 0.13, gap: 0.015 };
 
 /** `side` is -1 or 1. The texture runs from the back to the front. */
-export function lightBarGeometry(side: number): THREE.BufferGeometry {
-  const x = (side < 0 ? CASE.x0 : CASE.x1) - side * (BASE_INSET - 0.004);
+export function lightBarGeometry(shape: CaseShape, side: number): THREE.BufferGeometry {
+  const x = (side < 0 ? shape.x0 : shape.x1) - side * (BASE_INSET - 0.004);
   // Straight along its length: the step hides the end.
   const top = (z: number) => -(0.6 + fromFront(z) * 0.0514) - BAR.gap;
   const p = ([z, down]: Point) => [x, top(z) - down * BAR.h, z];
@@ -410,4 +525,28 @@ export function badgeGeometry(w: number, h: number): THREE.BufferGeometry {
   for (let i = 0; i < p.count; i++) uv.setXY(i, p.getX(i) / w, p.getY(i) / h);
   g.rotateX(-Math.PI / 2);
   return g;
+}
+
+// ── The F75's knob ──────────────────────────────────────────────────────────
+
+/** A turned metal ring with a bright bevel inside its edge, and the disc set into it. */
+export function knobGeometry(): { ring: THREE.BufferGeometry; cap: THREE.BufferGeometry } {
+  const p = (r: number, y: number) => new THREE.Vector2(r, y);
+  // Lathed from separate runs, so that the edges between them stay hard.
+  const runs = [
+    [p(0.6, -0.1), p(0.6, 0.02), p(0.585, 0.04)],
+    [p(0.585, 0.04), p(0.572, 0.54)],
+    [p(0.572, 0.54), p(0.563, 0.562), p(0.545, 0.57)],
+    [p(0.545, 0.57), p(0.425, 0.515)],
+  ].map((run) => new THREE.LatheGeometry(run, 72));
+  const cap = new THREE.CircleGeometry(0.43, 64);
+  cap.rotateX(-Math.PI / 2);
+  cap.translate(0, 0.507, 0);
+  return { ring: mergeGeometries(runs), cap };
+}
+
+/** A flat pill lying on the case, centred. The texture runs along it. */
+export function pillGeometry(w: number, h: number): THREE.BufferGeometry {
+  if (w >= h) return badgeGeometry(w, h).translate(-w / 2, 0, h / 2);
+  return pillGeometry(h, w).rotateY(Math.PI / 2);
 }

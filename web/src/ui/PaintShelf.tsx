@@ -3,7 +3,8 @@
 import { useMemo, useState } from 'react';
 import { effectInfo } from '@/lib/effects';
 import { EFFECT_PER_KEY, type RGB } from '@/lib/hid/protocol';
-import { PAINTS } from '@/lib/paints';
+import { MODELS } from '@/lib/models';
+import { paintsOf } from '@/lib/paints';
 import { editConfig } from '@/state/draft';
 import { isPainting, levelsOf, paintIn, useStore } from '@/state/store';
 import { rgbToHex } from './color';
@@ -36,7 +37,7 @@ export function PaintShelf() {
         </button>
         {!now && draft.keyColors.size > 0 && (
           <Tile bare name="From your keyboard" on={painting} onClick={() => take(undefined, draft.keyColors)}>
-            <PaintPreview colors={draft.keyColors} />
+            <PaintPreview model={draft.model} colors={draft.keyColors} />
           </Tile>
         )}
         {own.map((p) => (
@@ -50,12 +51,12 @@ export function PaintShelf() {
             onClick={() => take(p.id, p.colors)}
             onTry={tried(p.colors)}
           >
-            <PaintPreview colors={p.colors} />
+            <PaintPreview model={draft.model} colors={p.colors} />
           </OwnTile>
         ))}
-        {PAINTS.map((p) => (
+        {paintsOf(MODELS[draft.model]).map((p) => (
           <Tile bare key={p.id} name={p.name} on={painting && p.id === now} onClick={() => take(p.id, levelsOf(p, tone))} onTry={tried(levelsOf(p, tone))}>
-            <PaintPreview colors={levelsOf(p, tone)} />
+            <PaintPreview model={draft.model} colors={levelsOf(p, tone)} />
           </Tile>
         ))}
       </div>
@@ -113,6 +114,7 @@ function Colours() {
         )}
       </Spectrum>
       <Brightness
+        stops={MODELS[draft.model].levels}
         value={draft.config.paintBrightness}
         onChange={(v) => edit((d) => editConfig(d, (c) => (c.paintBrightness = v)), 'paint-brightness')}
         onDone={endStroke}

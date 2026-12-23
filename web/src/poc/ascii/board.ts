@@ -2,7 +2,7 @@
 
 import { fadeAt, type Colorway } from '@/lib/colorways';
 import { EffectSim, GhostTyper, effectInfo, type Lighting } from '@/lib/effects';
-import { BOARD_H, BOARD_W, KEYS } from '@/lib/layout';
+import { MODELS } from '@/lib/models';
 import { nameOf } from './command';
 
 /** Darkest to brightest. */
@@ -39,12 +39,13 @@ export interface AsciiEvents {
   onHover(index: number | null): void;
 }
 
+const { keys: KEYS, width: BOARD_W, height: BOARD_H } = MODELS.f87pro;
 const inside = (x: number, z: number, m: number) => KEYS.some((k) => x > k.x - m && x < k.x + k.w + m && z > k.y - m && z < k.y + 1 + m);
 const LEGENDS = KEYS.map((k) => (k.code === 'Space' ? '' : nameOf(k).replace(/^[lr](shift|ctrl|alt)$/, '$1').replace('equals', '=').replace('backspace', '<--')));
 
 export class AsciiBoard {
   private readonly ctx: CanvasRenderingContext2D;
-  private readonly sim = new EffectSim();
+  private readonly sim = new EffectSim(MODELS.f87pro);
   private readonly typist = new GhostTyper();
   private state: AsciiState | null = null;
 

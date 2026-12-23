@@ -1,4 +1,5 @@
 import { useMemo } from 'react';
+import type { ModelId } from '@/lib/models';
 import { SCENES } from '@/lib/scenes';
 import type { Tone } from '@/lib/tone';
 import { loadDraft, lookOf, sceneDraft, type Draft } from '@/state/draft';
@@ -13,23 +14,20 @@ export interface AnyScene {
   look: string;
 }
 
-const ready = new WeakMap<Tone, AnyScene[]>();
-function readyMade(tone: Tone): AnyScene[] {
-  if (!ready.has(tone)) {
-    ready.set(
-      tone,
-      SCENES.map((s) => {
-        const draft = sceneDraft(s, tone);
-        return { id: s.id, name: s.name, draft, look: lookOf(draft) };
-      }),
-    );
-  }
-  return ready.get(tone)!;
+const ready = new WeakMap<Tone, Partial<Record<ModelId, AnyScene[]>>>();
+function readyMade(tone: Tone, model: ModelId): AnyScene[] {
+  const kept = ready.get(tone) ?? {};
+  ready.set(tone, kept);
+  return (kept[model] ??= SCENES.map((s) => {
+    const draft = sceneDraft(s, tone, model);
+    return { id: s.id, name: s.name, draft, look: lookOf(draft) };
+  }));
 }
 
 /** Every scene there is: people's own, and the ready-made on the switches in use. */
 export function useScenes(): { own: AnyScene[]; made: AnyScene[] } {
   const looks = useStore((s) => s.looks);
+  const model = useStore((s) => s.model);
   const tone = useTone();
   const own = useMemo(
     () =>
@@ -39,5 +37,5 @@ export function useScenes(): { own: AnyScene[]; made: AnyScene[] } {
       }),
     [looks],
   );
-  return { own, made: readyMade(tone) };
+  return { own, made: readyMade(tone, model) };
 }

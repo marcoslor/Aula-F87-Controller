@@ -1,11 +1,12 @@
 import { describe, expect, test } from 'bun:test';
 import { parseMacroCode } from '@/lib/actions';
 import { EFFECT_PER_KEY, factoryConfig } from '@/lib/hid/protocol';
-import { KEYS, KEY_BY_CODE } from '@/lib/layout';
+import { MODELS } from '@/lib/models';
 import { factoryDraft } from '@/state/draft';
 import { ascii, diff, nameOf, read } from './command';
 
-const d = factoryDraft();
+const { keys: KEYS, byCode: KEY_BY_CODE } = MODELS.f87pro;
+const d = factoryDraft('f87pro');
 const run = (line: string, from = d) => read(line, from).command?.edit?.(from) ?? null;
 const at = (code: string) => KEY_BY_CODE.get(code)!.index;
 

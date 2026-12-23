@@ -7,6 +7,8 @@ const NAMES: Record<number, string[]> = {
   5: ['Slowest', 'Slow', 'Medium', 'Fast', 'Fastest'],
 };
 const BRIGHTNESS = ['Lowest', 'Low', 'Medium', 'High', 'Full'];
+/** Too many steps to have a name each. */
+const percent = (stops: number) => Array.from({ length: stops }, (_, i) => (i ? `${Math.round((i / (stops - 1)) * 100)}%` : 'Lowest'));
 
 interface Props {
   label: string;
@@ -46,8 +48,9 @@ export function Level({ label, value, names, onChange, onDone, big }: Props) {
   );
 }
 
-export function Brightness({ lowest, ...rest }: Omit<Props, 'label' | 'names'> & { lowest?: string }) {
-  return <Level label="Brightness" names={lowest ? [lowest, ...BRIGHTNESS.slice(1)] : BRIGHTNESS} {...rest} />;
+export function Brightness({ lowest, stops = 5, ...rest }: Omit<Props, 'label' | 'names'> & { lowest?: string; stops?: number }) {
+  const names = stops === 5 ? BRIGHTNESS : percent(stops);
+  return <Level label="Brightness" names={lowest ? [lowest, ...names.slice(1)] : names} {...rest} />;
 }
 
 export function Speed({ stops = 5, ...rest }: Omit<Props, 'label' | 'names'> & { stops?: 3 | 5 }) {

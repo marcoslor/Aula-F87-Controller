@@ -1,4 +1,4 @@
-/** Ready-made scenes: the keys, badge strip and side lights, chosen to go together. */
+/** Ready-made scenes: the keys and the light strips, chosen to go together. A strip that a keyboard doesn't have is left out. */
 
 import { EFFECTS } from './effects';
 import { STRIP, type RGB, type Strip } from './hid/protocol';

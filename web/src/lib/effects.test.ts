@@ -2,7 +2,9 @@ import { describe, expect, test } from 'bun:test';
 import recorded from './__fixtures__/firmware-frames.json';
 import { EFFECTS, EffectSim, StripSim, effectInfo, stripWait, type Lighting } from './effects';
 import { COLORFUL, STRIP } from './hid/protocol';
-import { KEYS } from './layout';
+import { F87_LAYOUT } from './layout';
+
+const KEYS = F87_LAYOUT.keys;
 
 const RED = [255, 0, 0] as const;
 const lighting = (effect: number, speed = 2, slot = COLORFUL, reverse = false): Lighting => ({ effect, params: { brightness: 4, speed, slot, reverse }, color: [...RED], keyColors: new Map() });
@@ -18,7 +20,7 @@ const COMPARED = KEYS.map((k, i) => (k.code === 'Digit4' || k.code === 'KeyW' ? 
 
 /** Runs an effect and returns each new picture it draws, with when it appeared. */
 function frames(l: Lighting, count: number): { text: string; ms: number }[] {
-  const sim = new EffectSim();
+  const sim = new EffectSim(F87_LAYOUT);
   const seen: { text: string; ms: number }[] = [];
   sim.step(0, l);
   for (let ms = 0; ms < 5000 && seen.length < count; ms++) {
@@ -45,7 +47,7 @@ describe('against the firmware, run in an emulator', () => {
 describe('what that means', () => {
   test('a key in Ripples takes about a second to go dark, at any speed', () => {
     for (const speed of [0, 4]) {
-      const sim = new EffectSim();
+      const sim = new EffectSim(F87_LAYOUT);
       const l = lighting(7, speed, 0);
       const g = key('KeyG') * 3;
       sim.step(0, l);
@@ -72,7 +74,7 @@ describe('what that means', () => {
   test('every effect draws something at every speed, and a long pause does no harm', () => {
     for (const { id } of EFFECTS) {
       for (let speed = 0; speed < 5; speed++) {
-        const sim = new EffectSim();
+        const sim = new EffectSim(F87_LAYOUT);
         const l = lighting(id, speed);
         sim.step(0, l);
         sim.press(33);

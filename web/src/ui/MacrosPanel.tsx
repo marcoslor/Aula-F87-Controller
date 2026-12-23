@@ -5,6 +5,7 @@ import { LAYERS, macroCode, parseMacroCode, type LayerId, type MacroMode } from 
 import { MACRO_MAX_DELAY, MACRO_MAX_SIZE, MACRO_NAME_CHARS, clamp, macrosSize, type Macro, type MacroEvent } from '@/lib/hid/protocol';
 import { barsOf } from '@/lib/macro-bars';
 import { typeText } from '@/lib/macro-text';
+import type { ModelId } from '@/lib/models';
 import { assign, type Draft } from '@/state/draft';
 import { useStore } from '@/state/store';
 import { keyName } from './Board';
@@ -224,7 +225,7 @@ const REPEAT: { id: MacroMode; name: string; hint: string }[] = [
   { id: 'toggle', name: 'Until any key', hint: 'Repeats until you press any key' },
 ];
 
-const placeName = (layer: LayerId, key: number) => (layer ? `${LAYERS[layer].name} + ${keyName(key)}` : keyName(key));
+const nameOf = (model: ModelId, layer: LayerId, key: number) => (layer ? `${LAYERS[layer].name} + ${keyName(model, key)}` : keyName(model, key));
 
 /** Which keys play it, and for how long. */
 function Trigger({ id }: { id: number }) {
@@ -252,8 +253,8 @@ function Trigger({ id }: { id: number }) {
       <div className="places">
         <h2>Plays from</h2>
         {places.map((p) => (
-          <button key={`${p.layer}-${p.key}`} type="button" className="chip" aria-label={`Take it off ${placeName(p.layer, p.key)}`} title="Take it off this key" onClick={() => edit((d) => assign(d, p.layer, [p.key], 'factory'))}>
-            {placeName(p.layer, p.key)}
+          <button key={`${p.layer}-${p.key}`} type="button" className="chip" aria-label={`Take it off ${nameOf(draft.model, p.layer, p.key)}`} title="Take it off this key" onClick={() => edit((d) => assign(d, p.layer, [p.key], 'factory'))}>
+            {nameOf(draft.model, p.layer, p.key)}
             <Icon name="close" size={14} />
           </button>
         ))}
@@ -261,7 +262,7 @@ function Trigger({ id }: { id: number }) {
       <div className="put">
         <Pick label="Layer" value={layer} options={LAYERS} onChange={(l) => set({ layer: l })} />
         <Button main disabled={!keys.length} onClick={() => (edit((d) => assign(d, layer, keys, macroCode({ macro: id, mode, count }))), set({ selection: new Set() }))}>
-          {keys.length === 0 ? 'Pick a key above' : keys.length === 1 ? `Put on ${placeName(layer, keys[0])}` : `Put on ${keys.length} keys`}
+          {keys.length === 0 ? 'Pick a key above' : keys.length === 1 ? `Put on ${nameOf(draft.model, layer, keys[0])}` : `Put on ${keys.length} keys`}
         </Button>
       </div>
       <h2>Repeats</h2>

@@ -1,9 +1,11 @@
 /** Paints every keycap's colour and legend into one texture laid over the board. */
 
 import type { Colorway } from '@/lib/colorways';
-import { BOARD_H, BOARD_W, KEYS, type Icon, type Key } from '@/lib/layout';
+import type { Icon, Key, Layout } from '@/lib/layout';
+import type { Model } from '@/lib/models';
 
-export const PX = 224;
+/** Pixels to a key. A texture wider than 4096 doesn't fit in every GPU. */
+const pxOf = ({ width }: Layout) => Math.min(224, Math.floor(4096 / width));
 
 /** Replaces a key's printed legend, e.g. with what it does on the Fn layer. */
 export interface CapLabel {
@@ -18,40 +20,46 @@ export interface CapLabel {
 const LEFT = 0.19;
 const TOP = 0.16;
 
-export function createLegendCanvas(): HTMLCanvasElement {
+/** The size of a layout, to paint its legends on. */
+export function legendCanvas(layout: Layout): HTMLCanvasElement {
   const canvas = document.createElement('canvas');
-  canvas.width = BOARD_W * PX;
-  canvas.height = BOARD_H * PX;
+  const px = pxOf(layout);
+  canvas.width = Math.round(layout.width * px);
+  canvas.height = Math.round(layout.height * px);
   return canvas;
 }
 
 /** Paints the cap tops. Front-printed colourways keep theirs blank. */
 export function paintLegends(
   canvas: HTMLCanvasElement,
+  model: Model,
   colorway: Colorway,
   font: string,
   labels?: ReadonlyMap<number, CapLabel> | null,
 ): void {
   const ctx = canvas.getContext('2d')!;
+  const px = pxOf(model);
+  const print = model.slot ? printedMiddle : printed;
   const { fade, frontPrint } = colorway;
   let shade: CanvasGradient | null = null;
   if (fade) {
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     shade = ctx.createLinearGradient(0, 0, 0, canvas.height);
-    fade.forEach((c, i) => shade!.addColorStop((i + 0.5) / BOARD_H, c));
+    // A colour for the middle of each row, blended in between.
+    fade.forEach((c, row) => shade!.addColorStop((model.keys.find((k) => k.row === row)!.y + 0.5) / model.height, c));
     ctx.fillStyle = shade;
     ctx.fillRect(0, 0, canvas.width, canvas.height);
   }
-  for (const key of KEYS) {
+  for (const key of model.keys) {
     const { cap, legend } = colorway.caps[key.tone];
     ctx.save();
-    ctx.setTransform(PX, 0, 0, PX, key.x * PX, key.y * PX);
+    ctx.setTransform(px, 0, 0, px, key.x * px, key.y * px);
     if (!shade) {
       ctx.fillStyle = cap;
-      ctx.fillRect(0, 0, key.w, 1);
+      ctx.fillRect(0, 0, key.w, key.h);
     }
     ctx.beginPath();
-    ctx.rect(0, 0, key.w, 1);
+    ctx.rect(0, 0, key.w, key.h);
     ctx.clip();
     ctx.fillStyle = legend;
     ctx.strokeStyle = legend;
@@ -61,11 +69,12 @@ export function paintLegends(
     } else if (!label || label.blank) {
       // Faint where the layer does nothing, so the key can still be found.
       if (label) ctx.globalAlpha = FAINT;
-      printed(ctx, key, font);
+      print(ctx, key, font);
     } else {
       ctx.fillStyle = legible(cap, legend);
       assigned(ctx, key, label, font);
     }
+    if (key.code === 'KeyF' || key.code === 'KeyJ') homingBar(ctx);
     ctx.restore();
   }
 }
@@ -83,8 +92,15 @@ function legible(cap: string, legend: string): string {
   return light(cap) > 0.5 ? '#0d2036' : '#fff';
 }
 
+/** The F99's are in capitals, and shorter. */
+const FRONT_F99: Record<string, string> = {
+  Delete: 'DEL', Home: 'HM', PageUp: 'PU', PageDown: 'PD', NumLock: 'NUM', Backspace: '←', Enter: '↵', NumpadEnter: '↵', Space: '—',
+  ArrowUp: '▲', ArrowDown: '▼', ArrowLeft: '◀', ArrowRight: '▶', NumpadDivide: '/', NumpadMultiply: '*', NumpadSubtract: '-',
+};
+
 /** What front-printed caps say, on one line. */
-export function frontLegend(key: Key): string {
+function frontLegend(key: Key, model: Model): string {
+  if (model.id === 'f99') return FRONT_F99[key.code] ?? (SHORT[key.code] ?? (key.upper ? `${key.legend} ${key.upper}` : key.legend)).toUpperCase();
   const arrow = key.icon && ARROWS[key.icon];
   if (arrow) return arrow;
   return SHORT[key.code] ?? (key.upper ? `${key.legend} ${key.upper}` : key.legend);
@@ -99,21 +115,22 @@ const FAINT = 0.4;
  * Paints the front legends, white on clear, one cell per key. A label replaces
  * the printed legend; `large` is for reading while editing, not true to size.
  */
-export function paintFronts(canvas: HTMLCanvasElement, font: string, labels: ReadonlyMap<number, CapLabel> | null, large: boolean): void {
+export function paintFronts(canvas: HTMLCanvasElement, model: Model, font: string, labels: ReadonlyMap<number, CapLabel> | null, large: boolean): void {
   const ctx = canvas.getContext('2d')!;
+  const px = pxOf(model);
   ctx.setTransform(1, 0, 0, 1, 0, 0);
   ctx.clearRect(0, 0, canvas.width, canvas.height);
   ctx.fillStyle = '#fff';
   ctx.textAlign = 'center';
-  for (const key of KEYS) {
+  for (const key of model.keys) {
     const label = labels?.get(key.index);
     const own = !label || label.blank;
-    const text = own ? frontLegend(key) : label.text;
+    const text = own ? frontLegend(key, model) : label.text;
     if (!text) continue;
     ctx.globalAlpha = label?.blank ? FAINT : 1;
     // Near the top of the face, where the row in front doesn't hide it.
-    const down = key.y === 0 ? 0.15 : large ? 0.2 : 0.17;
-    ctx.setTransform(PX, 0, 0, PX * FRONT_STRETCH, (key.x + key.w / 2) * PX, (key.y + down) * PX);
+    const down = key.row === 0 ? 0.15 : large ? 0.2 : 0.17;
+    ctx.setTransform(px, 0, 0, px * FRONT_STRETCH, (key.x + key.w / 2) * px, (key.y + down) * px);
 
     const room = key.w - 0.24;
     const measure = (lines: string[]) => Math.max(...lines.map((l) => ctx.measureText(l).width));
@@ -151,8 +168,8 @@ function split(text: string): string[] {
   return [text.slice(0, at), text.slice(at + 1)];
 }
 
-function setFont(ctx: CanvasRenderingContext2D, font: string, size: number, weight = 800) {
-  ctx.fontStretch = 'expanded';
+function setFont(ctx: CanvasRenderingContext2D, font: string, size: number, weight = 800, stretch: CanvasFontStretch = 'expanded') {
+  ctx.fontStretch = stretch;
   ctx.font = `${weight} ${size}px ${font}`;
   ctx.textBaseline = 'alphabetic';
 }
@@ -192,6 +209,75 @@ function printed(ctx: CanvasRenderingContext2D, key: Key, font: string) {
   if (/^[A-Z]$/.test(legend)) return text(ctx, legend, LEFT, TOP, 0.31, font);
   const size = legend.length > 5 && key.w === 1 ? 0.145 : 0.165;
   text(ctx, legend, LEFT, TOP + 0.03, size, font);
+}
+
+/** The F75's and F99's: words in the middle of the cap, in letters of normal width. */
+function printedMiddle(ctx: CanvasRenderingContext2D, key: Key, font: string) {
+  const { icon, legend, upper, minor, w } = key;
+  const left = 0.17;
+  /** With its capitals centred on `y`. */
+  const put = (s: string, x: number, y: number, size: number, align: CanvasTextAlign = 'left') => {
+    setFont(ctx, font, size, 700, 'semi-condensed');
+    ctx.textAlign = align;
+    ctx.fillText(s, x, y + size * 0.345);
+    ctx.textAlign = 'left';
+  };
+  const word = 0.19;
+  const middle = 0.4;
+  if (icon === 'up' || icon === 'down' || icon === 'left' || icon === 'right') return arrow(ctx, icon, 0.42, middle, 0.31);
+  if (icon === 'tab') {
+    tabArrow(ctx, left, 0.2, -1);
+    put(legend, left, 0.395, word);
+    return tabArrow(ctx, left, 0.59, 1);
+  }
+  if (icon === 'backspace') {
+    line(ctx, 0.045, [0.42, middle], [0.54, middle]);
+    ctx.beginPath();
+    ctx.moveTo(0.32, middle);
+    ctx.lineTo(0.45, middle - 0.075);
+    ctx.lineTo(0.45, middle + 0.075);
+    ctx.fill();
+    return put(legend, 0.59, middle, word);
+  }
+  if (key.code === 'NumpadEnter') {
+    put(legend, 0.5, 0.88, word, 'center');
+    return enterArrow(ctx, 0.3, 1.1);
+  }
+  if (icon === 'enter') {
+    enterArrow(ctx, 0.3, middle + 0.02);
+    return put(legend, 0.74, middle, word);
+  }
+  if (icon === 'shift') {
+    shiftArrow(ctx, left, middle - 0.15);
+    return put(legend, 0.55, middle, word);
+  }
+  if (upper) {
+    put(upper, left, 0.27, 0.23);
+    return put(legend, left, 0.54, 0.23);
+  }
+  if (/^Numpad[\dD]/.test(key.code) && key.code !== 'NumpadDivide') {
+    put(legend, left, 0.27, 0.27);
+    const way = Object.entries(ARROWS).find(([, sign]) => sign === minor)?.[0] as Icon | undefined;
+    if (way === 'up' || way === 'down') arrow(ctx, way, 0.76, 0.5, 0.3);
+    else if (way) arrow(ctx, way, 0.64, 0.61, 0.29);
+    else if (minor) put(minor, 0.27, 0.62, 0.16);
+    return;
+  }
+  // The signs around the number pad.
+  if (legend.length === 1 && !/[A-Z]/.test(legend)) return put(legend, 0.42, key.h > 1 ? 0.9 : middle, 0.34, 'center');
+  if (/^[A-Z]$/.test(legend)) return put(legend, left, 0.29, 0.3);
+  // Longer ones nearly fill the top of the cap.
+  if (w === 1 && legend.length > 4) return put(legend, 0.48, middle, 0.18, 'center');
+  put(legend, left, middle, word);
+}
+
+/** The ridge that index fingers look for, in the plastic of the cap. */
+function homingBar(ctx: CanvasRenderingContext2D) {
+  ctx.globalAlpha = 1;
+  ctx.fillStyle = 'rgb(255 255 255 / 0.35)';
+  ctx.fillRect(0.37, 0.685, 0.22, 0.016);
+  ctx.fillStyle = 'rgb(0 0 0 / 0.22)';
+  ctx.fillRect(0.37, 0.701, 0.22, 0.018);
 }
 
 function assigned(ctx: CanvasRenderingContext2D, key: Key, label: CapLabel, font: string) {

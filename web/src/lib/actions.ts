@@ -1,7 +1,7 @@
 /** What a key can be made to do, and how each action is stored in the matrix. */
 
-import { KEYS, KEY_BY_CODE } from './layout';
-import type { KeyCode } from './hid/protocol';
+import { F99_LAYOUT } from './layout';
+import type { KeyCode, StripId } from './hid/protocol';
 
 export const LAYERS = [
   { id: 0, name: 'Base', hint: 'What keys do normally' },
@@ -105,6 +105,8 @@ export const FN = 0x0d000000;
 export const FN2 = 0x0d010000;
 /** Turns the badge strip into a battery gauge. */
 export const CODE_BATTERY = 0x0700000c;
+/** The same on the keyboards without a gauge strip: the number row lights up instead. */
+const CODE_BATTERY_ROW = 0x07000011;
 /** Next badge strip mode. From the gauge it goes back to the mode before. */
 export const CODE_BADGE_MODE = 0x08000002;
 
@@ -213,6 +215,7 @@ export const ACTION_GROUPS: readonly ActionGroup[] = [
       a(0x07000006, 'Connect to Bluetooth 2', 'BT 2'),
       a(0x07000007, 'Connect to Bluetooth 3', 'BT 3'),
       a(CODE_BATTERY, 'Show battery level', 'Battery'),
+      a(CODE_BATTERY_ROW, 'Show battery level on the number row', 'Battery'),
       a(0x07000001, 'Lock the Win key', 'Win lock'),
       a(0x07000002, 'Lock all keys', 'Lock all'),
       a(0x07000018, 'Windows mode', 'Windows'),
@@ -228,6 +231,28 @@ const byCode = new Map<number, Action>();
 for (const g of ACTION_GROUPS) for (const x of g.actions) if (!byCode.has(x.code)) byCode.set(x.code, x);
 
 export const DISABLED: Action = { code: 0, name: 'Nothing', cap: '' };
+
+/** The two places a strip's settings are kept in, by the last byte of its actions, and what they are on an F87. */
+const ZONES: Record<number, { id: StripId; called: string }> = { 1: { id: 'edge', called: 'Side lights' }, 2: { id: 'badge', called: 'Badge strip' } };
+const zoneOf = (code: KeyCode) => (code >>> 24 === 0x08 ? ZONES[code & 0xff] : undefined);
+
+export type StripNames = Partial<Record<StripId, string>>;
+
+/** Calls a strip what it is on this keyboard. */
+function named(action: Action, strips: StripNames | undefined): Action {
+  const zone = strips && zoneOf(action.code);
+  const own = zone && strips[zone.id];
+  return own ? { ...action, name: action.name.replace(zone.called, own), cap: own === zone.called ? action.cap : action.cap.replace(/^(Sides?|Badge)/, 'Strip') } : action;
+}
+
+/** What a keyboard's keys can be set to do. Lights it doesn't have are left out. */
+export function actionGroups({ strips, gauge }: { strips: StripNames; gauge: boolean }): ActionGroup[] {
+  const has = ({ code }: Action) => {
+    const zone = zoneOf(code);
+    return zone ? strips[zone.id] !== undefined : code !== (gauge ? CODE_BATTERY_ROW : CODE_BATTERY);
+  };
+  return ACTION_GROUPS.map((g) => ({ ...g, actions: g.actions.filter(has).map((x) => named(x, strips)) }));
+}
 
 // ── Macro triggers ──────────────────────────────────────────────────────────
 
@@ -261,15 +286,13 @@ export function comboCode(mods: number, usage: number): KeyCode {
 }
 
 const CODE_TO_USAGE = new Map<string, number>([
-  ...KEYS.filter((k) => k.base > 0 && k.base < 0x100).map((k): [string, number] => [k.code, k.base]),
-  ['NumLock', 0x53],
-  ['NumpadDivide', 0x54],
-  ['NumpadMultiply', 0x55],
-  ['NumpadSubtract', 0x56],
-  ['NumpadAdd', 0x57],
-  ['NumpadEnter', 0x58],
-  ...[...'1234567890'].map((c, i): [string, number] => [`Numpad${c}`, 0x59 + i]),
-  ['NumpadDecimal', 0x63],
+  // Has a number pad, so it covers nearly everything.
+  ...F99_LAYOUT.keys.filter((k) => k.base > 0 && k.base < 0x100).map((k): [string, number] => [k.code, k.base]),
+  ['PrintScreen', 0x46],
+  ['ScrollLock', 0x47],
+  ['Pause', 0x48],
+  ['Insert', 0x49],
+  ['ContextMenu', 0x65],
   ['IntlBackslash', 0x64],
   ...Array.from({ length: 12 }, (_, i): [string, number] => [`F${i + 13}`, 0x68 + i]),
 ]);
@@ -291,13 +314,14 @@ const UNNAMED_FN_G = 0x0700000a;
 
 // ── Describing an assignment ────────────────────────────────────────────────
 
-export function describe(raw: KeyCode, macros: readonly { name: string }[] = []): Action {
+/** `strips` are what the keyboard's light strips are called. */
+export function describe(raw: KeyCode, macros: readonly { name: string }[] = [], strips?: StripNames): Action {
   if (raw === 0) return DISABLED;
   // The OEM app stores its shortcuts' key in the first HID byte and everything
   // else in the second. They mean the same, so look both up as the second.
   const code = raw >>> 24 === 0 && (raw & 0xff) === 0 ? (raw & 0xff0000) | ((raw >> 8) & 0xff) : raw;
   const known = byCode.get(code);
-  if (known) return known;
+  if (known) return named(known, strips);
 
   if (code === UNNAMED_FN_G) return { code, name: 'Built-in function AULA doesn’t document', cap: '···' };
 
@@ -321,53 +345,4 @@ export function describe(raw: KeyCode, macros: readonly { name: string }[] = [])
 
 const hex2 = (n: number) => n.toString(16).padStart(2, '0');
 
-// ── Factory layers ──────────────────────────────────────────────────────────
-
-const FACTORY_FN: Record<string, KeyCode> = {
-  Escape: 0x07000004,
-  F1: 0x02000070,
-  F2: 0x0200006f,
-  F3: 0x0004002b,
-  F4: 0x00040029,
-  F5: 0x08030200,
-  F6: 0x08030100,
-  F7: 0x020000b6,
-  F8: 0x020000cd,
-  F9: 0x020000b5,
-  F10: 0x020000e2,
-  F11: 0x020000ea,
-  F12: 0x020000e9,
-  Backquote: 0x07000008,
-  Digit1: 0x07000005,
-  Digit2: 0x07000006,
-  Digit3: 0x07000007,
-  Insert: 0x08000000,
-  Delete: 0x08020000,
-  KeyQ: 0x07000019,
-  KeyW: 0x07000018,
-  KeyE: 0x0700001a,
-  KeyR: 0x0700001b,
-  KeyG: 0x0700000a,
-  ShiftLeft: CODE_BADGE_MODE,
-  ControlLeft: 0x08040002,
-  KeyZ: 0x08020002,
-  MetaLeft: 0x07000001,
-  AltRight: 0x08030001,
-  Slash: 0x08020001,
-  ShiftRight: 0x08000001,
-  ControlRight: 0x08040001,
-  ArrowLeft: 0x08040200,
-  ArrowDown: 0x08030200,
-  ArrowRight: 0x08040100,
-  ArrowUp: 0x08030100,
-  KeyB: CODE_BATTERY,
-};
-
 export type LayerMap = ReadonlyMap<number, KeyCode>;
-
-export const FACTORY_LAYERS: readonly LayerMap[] = [
-  new Map(KEYS.map((k) => [k.index, k.base])),
-  new Map(Object.entries(FACTORY_FN).map(([code, value]) => [KEY_BY_CODE.get(code)!.index, value])),
-  new Map(),
-  new Map(),
-];
