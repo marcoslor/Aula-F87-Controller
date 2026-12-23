@@ -30,7 +30,7 @@
 
 Pick your keyboard and its colour, and the 3D one looks like yours. The F75 comes in Sea Salt Blue and two more, the F87s in three colours and the F99 in four:
 
-<img src="docs/screenshots/cool-black.png" width="900" alt="The Cool Black keyboard with the Aurora scene">
+<img src="docs/screenshots/f75-lit.png" width="900" alt="A Sea Salt Blue F75 in 3D, with its knob and light strip">
 
 ## Get started
 

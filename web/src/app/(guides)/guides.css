@@ -93,6 +93,12 @@
   font-size: 14px;
 }
 
+.guide h3 {
+  margin: 28px 0 4px;
+  font-size: 17px;
+  font-weight: 700;
+}
+
 .guide table {
   width: 100%;
   margin-bottom: 16px;
