@@ -15,6 +15,8 @@ const ABOUT = {
   applicationCategory: 'UtilitiesApplication',
   operatingSystem: 'macOS, Windows, Linux, ChromeOS',
   browserRequirements: 'Needs WebHID: Chrome or Edge on a computer',
+  license: `${SITE.repo}/blob/main/LICENSE`,
+  isAccessibleForFree: true,
   offers: { '@type': 'Offer', price: 0, priceCurrency: 'USD' },
   sameAs: SITE.repo,
 };
