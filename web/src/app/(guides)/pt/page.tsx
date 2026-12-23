@@ -70,7 +70,7 @@ export default function Page() {
 
       <h2>Funciona com o F87 ABNT2?</h2>
       <p>
-        Ainda não foi testado. O aplicativo foi feito para o F87 Pro com layout americano. Se você tem um ABNT2,{' '}
+        Ainda não foi testado. O aplicativo foi feito para o F87 Pro, F87, F75 e F99 com layout americano. Se você tem um ABNT2,{' '}
         <a href={`${SITE.repo}/issues`}>conte como foi no GitHub</a>.
       </p>
 

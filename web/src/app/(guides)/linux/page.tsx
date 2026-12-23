@@ -25,7 +25,7 @@ export default function Page() {
       </p>
 
       <h2>1. Allow access to the keyboard</h2>
-      <p>Linux keeps browsers away from raw USB devices. This rule lets whoever is logged in use the F87 Pro:</p>
+      <p>Linux keeps browsers away from raw USB devices. This rule lets whoever is logged in use the F87 Pro, F87, F75 and F99:</p>
       <pre>
         <code>{RULE}</code>
       </pre>

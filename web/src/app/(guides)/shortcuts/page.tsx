@@ -63,7 +63,7 @@ export default function Page() {
       <h1>AULA F87 Pro Fn shortcuts</h1>
       <p>
         To change the color without any software, hold Fn and press Delete. For the next effect, hold Fn and press Insert. These are the F87 Pro’s factory
-        shortcuts, and other versions can differ.
+        shortcuts, and the F87 has the same ones. There are others for the <Link href="/f75">F75</Link> and the <Link href="/f99">F99</Link>.
       </p>
       {GROUPS.map(({ name, keys }) => (
         <section key={name}>

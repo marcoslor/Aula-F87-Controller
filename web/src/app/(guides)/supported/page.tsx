@@ -4,7 +4,7 @@ import { guide } from '../guide';
 
 export const metadata = guide(
   '/supported',
-  'AULA F87 Pro Software Compared, and Supported Keyboards',
+  'AULA F75, F87 and F99: Supported Keyboards, Compared',
   'Which AULA keyboards, connections and systems this web app supports, and how its features compare with AULA’s own Windows software for the F87 Pro.',
 );
 
@@ -33,11 +33,12 @@ const SUPPORT: { name: string; rows: [what: string, status: Status, note?: strin
   {
     name: 'Other keyboards',
     rows: [
-      ['F87', 'Soon'],
-      ['F87 TK', 'Soon'],
+      ['F75', 'Not tested'],
+      ['F87', 'Not tested', 'Tested with its firmware, not a real one'],
+      ['F99', 'Not tested'],
+      ['F87 TK, F65, F99 Pro', 'Soon'],
       ['F87 Pro V2', 'Not supported', 'Use AULA HUB'],
-      ['F75, F75 Max', 'Not supported', 'Use AULA HUB'],
-      ['F99', 'Not supported', 'Use AULA HUB'],
+      ['F75 Max', 'Not supported', 'Use AULA HUB'],
       ['F108 Pro, F108 Pro V2', 'Not supported', 'Use AULA HUB'],
       ['Magnetic (HE) keyboards', 'Not supported', 'Use AULA HUB'],
     ],
@@ -75,7 +76,7 @@ export default function Page() {
     <>
       <h1>What it supports</h1>
       <p>
-        This app is made for the AULA F87 Pro. “Supported” means it has been used with a real keyboard. “Not tested” means it should work, but nobody has
+        The app knows the AULA F87 Pro, F87, F75 and F99. “Supported” means it has been used with a real keyboard. “Not tested” means it should work, but nobody has
         told us yet.
       </p>
 
@@ -98,7 +99,7 @@ export default function Page() {
         </section>
       ))}
       <p>
-        Some other AULA keyboards show up in the browser’s list because they share the F87 Pro’s USB IDs. The app checks the model and won’t change anything on
+        Some other AULA keyboards show up in the browser’s list because they share the same USB IDs. The app checks the model and won’t change anything on
         them.
       </p>
       <p>
@@ -106,7 +107,7 @@ export default function Page() {
         or the 2.4 GHz dongle, but not over Bluetooth.
       </p>
       <p>
-        Have an F87 or F87 TK, or tried something marked “Not tested”? <a href={`${SITE.repo}/issues`}>Tell us on GitHub</a>.
+        Have an F75, F87 or F99, or tried something marked “Not tested”? <a href={`${SITE.repo}/issues`}>Tell us on GitHub</a>.
       </p>
 
       <h2>Compared with AULA’s Windows software</h2>
