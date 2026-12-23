@@ -1,0 +1,126 @@
+.guide {
+  --field: #071722;
+  --ink: #d9eefb;
+  --well: #112c3e;
+  min-height: 100%;
+  padding: 0 max(24px, calc(50vw - 380px));
+  background: var(--field);
+  color: var(--ink);
+  font-size: 18px;
+  line-height: 1.55;
+}
+
+.guide a {
+  color: inherit;
+  text-underline-offset: 3px;
+}
+
+.guide header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 20px 0;
+}
+
+.guide header a {
+  font-weight: 800;
+  text-decoration: none;
+}
+
+.guide header .open-app {
+  padding: 8px 14px;
+  border-radius: 8px;
+  background: var(--ink);
+  color: var(--field);
+  font-size: 15px;
+}
+
+.guide h1 {
+  margin: 56px 0 20px;
+  font-size: clamp(38px, 7vw, 68px);
+  font-weight: 850;
+  font-stretch: 118%;
+  line-height: 1;
+  letter-spacing: -0.03em;
+  text-wrap: balance;
+}
+
+.guide h2 {
+  margin: 52px 0 12px;
+  font-size: 27px;
+  font-weight: 800;
+  font-stretch: 108%;
+  line-height: 1.15;
+}
+
+.guide p {
+  margin: 0 0 16px;
+  max-width: 66ch;
+}
+
+.guide ol,
+.guide ul {
+  margin: 0 0 16px;
+  padding-left: 24px;
+}
+
+.guide ol {
+  list-style: decimal;
+}
+
+.guide ul {
+  list-style: disc;
+}
+
+.guide li {
+  margin-bottom: 10px;
+}
+
+.guide img {
+  width: 100%;
+  height: auto;
+  margin: 32px 0;
+  border-radius: 12px;
+}
+
+.guide pre {
+  margin: 0 0 16px;
+  padding: 16px;
+  overflow-x: auto;
+  border-radius: 8px;
+  background: var(--well);
+  font-size: 14px;
+}
+
+.guide table {
+  width: 100%;
+  margin-bottom: 16px;
+  border-collapse: collapse;
+}
+
+.guide th,
+.guide td {
+  padding: 9px 0;
+  border-bottom: 1px solid var(--well);
+  text-align: left;
+  font-weight: 400;
+}
+
+.guide th {
+  width: 45%;
+  font-weight: 700;
+}
+
+.guide footer {
+  margin-top: 80px;
+  padding: 28px 0 40px;
+  border-top: 1px solid var(--well);
+  font-size: 15px;
+}
+
+.guide footer nav {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 22px;
+  margin-bottom: 14px;
+}

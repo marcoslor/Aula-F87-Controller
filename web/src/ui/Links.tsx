@@ -1,8 +1,16 @@
+import { SITE } from '@/lib/site';
+
 const LINKS = [
+  {
+    name: 'Help',
+    short: 'Help',
+    href: '/help',
+    icon: <path fill="none" stroke="currentColor" strokeWidth="2.1" d="M12 3a9 9 0 1 1 0 18 9 9 0 0 1 0-18ZM9.3 9.6a2.7 2.7 0 1 1 4 2.4c-.9.5-1.3 1-1.3 2M12 15.8v2" />,
+  },
   {
     name: 'Source code on GitHub',
     short: 'GitHub',
-    href: 'https://github.com/marcoslor/Aula-F87-Controller',
+    href: SITE.repo,
     icon: (
       <path
         fill="currentColor"
@@ -18,7 +26,7 @@ const LINKS = [
   },
 ];
 
-/** Where this comes from, and how to thank whoever made it. In a menu, with their names. */
+/** Help, where this comes from, and how to thank whoever made it. In a menu, with their names. */
 export function Links({ named = false }: { named?: boolean }) {
   return (
     <div className={named ? 'links-named' : 'links'}>

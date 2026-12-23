@@ -5,7 +5,7 @@ import '@/poc/ascii/ascii.css';
 
 const martian = Martian_Mono({ subsets: ['latin'], axes: ['wdth'], variable: '--font-martian' });
 
-export const metadata: Metadata = { title: 'F87 Pro in ASCII' };
+export const metadata: Metadata = { title: 'F87 Pro in ASCII', robots: { index: false } };
 
 export default function Page() {
   return (
