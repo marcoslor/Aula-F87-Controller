@@ -1,6 +1,6 @@
-# AULA F87 Python CLI
+# Python command line
 
-Command-line tool to control AULA F87 keyboard lighting over USB HID.
+Lighting, sleep and debounce from a terminal, for the F87 and F87 Pro. It is older than the web app and follows an [older reading of the protocol](../docs/PROTOCOL.md#corrections). A native terminal app will take its place.
 
 ## Requirements
 
@@ -93,7 +93,7 @@ Command-line tool to control AULA F87 keyboard lighting over USB HID.
 | `debounce <1\|2\|3\|4\|5>` | Set debounce time in milliseconds (1-5ms) |
 | `reset` | Factory reset all lighting |
 | `raw <hex>` | Send a raw 20-byte HID fragment (debug) |
-| `probe` | Dump HID collections + probe both RE protocol families (see `docs/STREAMING.md`) |
+| `probe` | Dump HID collections + probe both RE protocol families (see [STREAMING.md](STREAMING.md)) |
 | `bench <mode> <anim>` | Sustained-FPS streaming benchmark (`mode` = `audio` or `perkey`) |
 
 ### Effects
@@ -154,5 +154,5 @@ uv run aula_f87.py bench perkey rainbow -d 5
 uv run aula_f87.py bench audio sweep --fps 60 -d 10
 ```
 
-See `docs/STREAMING.md` for the streaming architecture and how to use
+See [STREAMING.md](STREAMING.md) for the streaming architecture and how to use
 `aula.stream.StreamEngine` from your own Python code.

@@ -240,10 +240,17 @@ interface Flight {
   reprinted: boolean;
 }
 
+/** The lens over the LED of a lock key. */
+const lockLight = () => new THREE.MeshStandardMaterial({ roughness: 0.3, emissive: '#ffffff', emissiveIntensity: 0 });
+
+/** How far the canvas goes on below its stage, in CSS pixels, so that nothing cuts off the shadow. globals.css has it too. */
+export const UNDER = 160;
+const FOV = 20;
+
 export class BoardScene {
   private readonly renderer: THREE.WebGLRenderer;
   private readonly scene = new THREE.Scene();
-  private readonly camera = new THREE.PerspectiveCamera(20, 1, 1, 300);
+  private readonly camera = new THREE.PerspectiveCamera(FOV, 1, 1, 300);
   private readonly desk = new THREE.Group();
   private readonly raycaster = new THREE.Raycaster();
   private readonly typist = new GhostTyper();
@@ -273,6 +280,8 @@ export class BoardScene {
     ring: new THREE.MeshStandardMaterial({ roughness: 0.42, metalness: 0.55 }),
     disc: new THREE.MeshStandardMaterial({ roughness: 0.5 }),
     lens: new THREE.MeshStandardMaterial({ roughness: 0.4 }),
+    capsLock: lockLight(),
+    numLock: lockLight(),
     spill: spillMaterial(this.strips.edge.texture),
     pool: poolMaterial(),
     ground: groundShadowMaterial(),
@@ -468,6 +477,14 @@ export class BoardScene {
     this.redraw();
   }
 
+  /** Turns the light of a lock key on or off. */
+  lock(key: 'capsLock' | 'numLock', on: boolean): void {
+    const m = this.materials[key];
+    if (m.emissiveIntensity === Number(on)) return;
+    m.emissiveIntensity = Number(on);
+    this.redraw();
+  }
+
   releaseAll(): void {
     this.held.clear();
     this.redraw();
@@ -567,7 +584,7 @@ export class BoardScene {
     const { deck, top, bottom, back, lens, ring, disc } = this.materials;
     for (const m of [deck, top]) m.color.copy(colors.top);
     for (const m of [bottom, back]) m.color.copy(colors.bottom);
-    lens.color.copy(colors.bar);
+    for (const m of [lens, this.materials.capsLock, this.materials.numLock]) m.color.copy(colors.bar);
     ring.color.copy(colors.ring);
     disc.color.copy(colors.disc);
     this.cover(this.uniforms.uLid.value);
@@ -1053,6 +1070,8 @@ export class BoardScene {
     if (!w || !h || !this.state) return;
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2) * this.pace.share);
     this.renderer.setSize(w, h, false);
+    // The same view as if the canvas ended with its stage.
+    this.camera.fov = THREE.MathUtils.radToDeg(2 * Math.atan((Math.tan(THREE.MathUtils.degToRad(FOV / 2)) * h) / Math.max(1, h - UNDER)));
     this.camera.aspect = w / h;
     this.camera.updateProjectionMatrix();
     this.renderer.shadowMap.needsUpdate = true;

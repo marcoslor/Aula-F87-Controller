@@ -4,13 +4,13 @@
 
 ### Project overview
 
-AULA F87 is an open-source WebHID keyboard controller for the AULA F87 mechanical keyboard. The repo has three components:
+AULA Keyboard Software is an open-source, browser-based controller for AULA keyboards. It isn't about one model: it knows the F75, F87, F87 Pro and F99, and will grow. Keep names, copy and code general, and put what differs between keyboards in `web/src/lib/models.ts`. The repo has three components:
 
 
 | Component      | Path          | Purpose                                                                                                                                                                           |
 | -------------- | ------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | **Web app**    | `web/`        | Next.js 16 (React 19, Tailwind 4) browser-based controller using WebHID API                                                                                                       |
-| **Python CLI** | `python-cli/` | CLI tool using `hid` (libhidapi) for direct USB HID control                                                                                                                       |
+| **Python CLI** | `python-cli/` | Older CLI for the F87 and F87 Pro, using `hid` (libhidapi)                                                                                                                        |
 | **Captures**   | `captures/`   | pcapng by provenance: `windows-npcap-wireshark/` (native Windows + Npcap + Wireshark), `macos-host-wireshark-vm/` (Wireshark on macOS host, Windows VM); see `captures/README.md` |
 
 
@@ -19,11 +19,13 @@ AULA F87 is an open-source WebHID keyboard controller for the AULA F87 mechanica
 - **Package manager**: Bun (lockfile is `web/bun.lock`). Run `bun install` in `web/`.
 - **Dev server**: `bun run dev` in `web/` → [http://localhost:3000](http://localhost:3000)
 - **Lint**: `bun run lint` in `web/` (runs ESLint 9 flat config).
-- **Test**: `bun test` in `web/`. Protocol tests compare against frames captured from the OEM driver (`src/lib/hid/__fixtures__/oem.json`).
+- **Test**: `bun test` in `web/`. Protocol tests compare against frames captured from the OEM driver (`src/lib/hid/__fixtures__/oem.json`), and `test/firmware` runs the app against AULA's own firmware in an emulator. `bun run test:browser` does that in a real Chrome.
 - **Layout**: `src/lib/hid` protocol and transport, `src/lib/effects.ts` LED simulation (a port of the firmware, keep it in step with `docs/PROTOCOL.md`), `src/lib/tone.ts` colour matching, `src/scene` the three.js keyboard, `src/state` draft and store, `src/ui` interface.
 - **Build**: `bun run build` in `web/` (production build via Turbopack).
 - **No backend or database** — the web app is entirely client-side. All keyboard communication happens via the browser's WebHID API.
-- **WebHID requires Chrome/Edge** — Firefox and Safari do not support it. A physical AULA F87 keyboard is needed for end-to-end HID communication testing, but all UI functionality works without hardware.
+- **WebHID requires Chrome/Edge** — Firefox and Safari do not support it. All UI functionality works without hardware.
+- **Never send firmware, bootloader or ISP commands to a keyboard.** Only the settings commands in `src/lib/hid/protocol.ts`.
+- **Adding a keyboard**: see `web/README.md`.
 
 ### Python CLI
 
@@ -33,6 +35,8 @@ AULA F87 is an open-source WebHID keyboard controller for the AULA F87 mechanica
 
 ### Gotchas
 
+- `main` only takes pull requests whose `build` check (`.github/workflows/check.yml`) passes.
+- The browser keeps settings under `aula-f87-pro`, and profile files say `format: aula-f87-pro`. Both names are from before other keyboards. Changing them loses people's settings.
 - The `vercel.json` in `web/` uses Bun. Always use `bun` commands, not `npm`.
 - Next.js 16 uses `reactCompiler: true` in `next.config.ts` — this requires `babel-plugin-react-compiler` (already in devDependencies).
 - `docs/PROTOCOL.md` is based on the OEM binary. `python-cli/` still follows an older, partly wrong reading of the protocol; see the Corrections table there.

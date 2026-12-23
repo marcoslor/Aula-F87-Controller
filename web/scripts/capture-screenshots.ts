@@ -15,16 +15,17 @@ const OUT = resolve(import.meta.dir, '../../docs/screenshots');
 
 await mkdir(OUT, { recursive: true });
 const browser = await chromium.launch({ channel: 'chrome', args: ['--enable-gpu', '--ignore-gpu-blocklist'] });
-const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
-await page.goto(URL);
+/** A page that remembers nothing of the ones before it. */
+const open = async (path: string) => {
+  const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
+  page.setDefaultTimeout(10_000);
+  await page.goto(new globalThis.URL(path, URL).href);
+  return page;
+};
+let page = await open('/');
 
 const button = (name: string) => page.getByRole('button', { name, exact: true }).first().click();
 const section = (name: string) => page.locator('.tabs').getByRole('button', { name, exact: true }).click();
-const colorway = async (name: string) => {
-  await page.locator('[popovertarget=keyboard-menu]').click();
-  await button(name);
-  await page.keyboard.press('Escape');
-};
 const shoot = async (name: string) => {
   // Off everything, or whatever is pointed at plays on the board.
   await page.mouse.move(720, 4);
@@ -53,25 +54,20 @@ await page.getByPlaceholder('Text to type out').fill('Hello');
 await button('Add');
 await shoot('macros');
 
-await colorway('Cool Black');
-await section('Light');
-await button('Aurora');
-await shoot('cool-black');
-
 // The F75's and F99's own pages show these too, as webp: cwebp -q 82 f75.png -o ../../web/public/f75.webp
 for (const id of ['f75', 'f99']) {
-  await page.goto(new globalThis.URL(`/?keyboard=${id}`, URL).href);
-  await section('Light');
+  await page.close();
+  page = await open(`/?keyboard=${id}`);
   await button('Stream');
   await shoot(id);
 }
-await page.goto(new globalThis.URL('/?keyboard=f75', URL).href);
+await page.close();
+page = await open('/?keyboard=f75');
 await section('Keys');
 await shoot('f75-lit');
 
-await page.goto(new globalThis.URL('/?keyboard=f87pro', URL).href);
-await colorway('Blue Gradient');
-await page.goto(new globalThis.URL('/ascii', URL).href);
+await page.close();
+page = await open('/ascii');
 await page.waitForTimeout(800);
 await page.keyboard.type('caps = esc');
 await page.keyboard.press('Enter');

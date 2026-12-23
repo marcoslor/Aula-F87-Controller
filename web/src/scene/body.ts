@@ -79,6 +79,8 @@ export interface BodyMaterials {
   ring: THREE.Material;
   disc: THREE.Material;
   lens: THREE.Material;
+  capsLock: THREE.Material;
+  numLock: THREE.Material;
   spill: THREE.Material;
 }
 
@@ -151,6 +153,7 @@ export class Body {
 
     if (model.slot) this.fitTray(model.slot);
     else this.fitF87();
+    this.fitLocks();
   }
 
   get meshes(): THREE.Object3D[] {
@@ -176,14 +179,24 @@ export class Body {
     this.fit(pillGeometry(SLOT_W, slot.h), materials[stripsOf(model)[0] === 'badge' ? 'badgeStrip' : 'edgeStrip'], slot.x, 0.006, slot.y);
     // The receiver, kept in the back.
     this.fit(new THREE.BoxGeometry(0.72, 0.24, 0.3), materials.back, model.id === 'f99' ? 5.45 : 5.05, -0.36, this.shape.z0 - 0.02, { casts: true });
-    const caps = model.byCode.get('CapsLock')!;
-    this.fit(pillGeometry(0.075, 0.16), materials.lens, -0.16, 0.004, caps.y + 0.49);
-    const num = model.byCode.get('NumLock');
-    if (num) this.fit(pillGeometry(0.16, 0.075), materials.lens, num.x + 0.5, 0.004, num.y - 0.18);
     if (!model.knob) return;
     const { ring, cap } = knobGeometry();
     this.fit(ring, materials.ring, model.knob.x, 0, model.knob.y, { casts: true, sinks: 0.62 });
     this.fit(cap, materials.disc, model.knob.x, 0, model.knob.y, { sinks: 0.62 });
+  }
+
+  /** The lights for Caps Lock, beside it, and Num Lock, behind it. */
+  private fitLocks(): void {
+    const { model, materials } = this;
+    const caps = model.byCode.get('CapsLock')!;
+    /** A light in a dark rim, which still shows it on a white case. */
+    const light = (w: number, h: number, m: THREE.Material, x: number, z: number) => {
+      this.fit(pillGeometry(w, h), materials.lens, x, 0.003, z);
+      this.fit(pillGeometry(w - 0.032, h - 0.032), m, x, 0.006, z);
+    };
+    light(0.095, 0.17, materials.capsLock, model.slot ? -0.16 : -0.17, caps.y + 0.49);
+    const num = model.byCode.get('NumLock');
+    if (num) light(0.17, 0.095, materials.numLock, num.x + 0.5, num.y - 0.18);
   }
 
   private fitF87(): void {

@@ -4,8 +4,8 @@ import { guide } from '../guide';
 
 export const metadata = guide(
   '/pt',
-  'Software do Teclado AULA F87 Pro: Mude as Cores pelo Navegador',
-  'Software grátis para o teclado AULA F87 Pro, direto no navegador: iluminação RGB, cor de cada tecla, remapeamento e macros. Mac, Windows e Linux, sem instalar driver.',
+  'Software de Teclado AULA: Mude as Cores pelo Navegador',
+  'Software grátis para teclados AULA F75, F87 e F99, direto no navegador: iluminação RGB, cor de cada tecla, remapeamento e macros. Mac, Windows e Linux, sem instalar driver.',
 );
 
 const SHORTCUTS = [
@@ -27,13 +27,13 @@ const SHORTCUTS = [
 export default function Page() {
   return (
     <div lang="pt-BR">
-      <h1>Software do teclado AULA F87 Pro</h1>
+      <h1>Software de teclado AULA</h1>
       <p>
-        Um aplicativo grátis que faz o trabalho do driver da AULA direto no navegador. Funciona no Mac, no Windows e no Linux, sem instalar nada. O
-        aplicativo está em inglês.
+        Um aplicativo grátis que faz o trabalho do driver da AULA direto no navegador. Funciona no Mac, no Windows e no Linux, sem instalar nada, com
+        o F75, F87, F87 Pro e F99. O aplicativo está em inglês.
       </p>
       {/* eslint-disable-next-line @next/next/no-img-element -- already the right size and format */}
-      <img src="/app.webp" width={1440} height={900} alt="Software do AULA F87 Pro com o teclado em 3D e um efeito RGB" />
+      <img src="/app.webp" width={1440} height={900} alt="Software de teclado AULA com o teclado em 3D e um efeito RGB" />
 
       <h2>Como usar</h2>
       <ol>
@@ -46,7 +46,10 @@ export default function Page() {
       </ol>
 
       <h2>Como mudar a cor sem software</h2>
-      <p>Segure Fn e aperte Delete para mudar a cor, ou Insert para mudar o efeito. Os atalhos de fábrica do F87 Pro:</p>
+      <p>
+        No F87 e no F87 Pro, segure Fn e aperte Delete para mudar a cor, ou Insert para mudar o efeito. No F75 e no F99, é Fn com Tab ou com \. Os atalhos de
+        fábrica do F87:
+      </p>
       <table>
         <tbody>
           {SHORTCUTS.map(([key, does]) => (
@@ -68,16 +71,20 @@ export default function Page() {
         </li>
       </ul>
 
-      <h2>Funciona com o F87 ABNT2?</h2>
+      <h2>Funciona com teclado ABNT2?</h2>
       <p>
-        Ainda não foi testado. O aplicativo foi feito para o F87 Pro, F87, F75 e F99 com layout americano. Se você tem um ABNT2,{' '}
+        Ainda não foi testado. O aplicativo foi feito para teclados com layout americano. Se você tem um ABNT2,{' '}
         <a href={`${SITE.repo}/issues`}>conte como foi no GitHub</a>.
       </p>
 
       <h2>É seguro?</h2>
       <p>
-        O aplicativo só envia as mesmas configurações que o software da AULA envia, e nunca mexe no firmware. É um projeto independente, sem ligação com a
-        AULA.
+        Descobrimos como os teclados da AULA conversam por engenharia reversa do firmware de fábrica e do software da própria AULA. O aplicativo envia o mesmo
+        tipo de configuração que esse software, e nunca mexe no firmware.
+      </p>
+      <p>
+        Para não estragar o seu teclado, cada mudança no aplicativo passa por testes automáticos com o firmware do F87, rodando em um emulador. É um projeto
+        independente, sem ligação com a AULA.
       </p>
     </div>
   );

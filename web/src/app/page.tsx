@@ -1,4 +1,5 @@
 import type { Metadata } from 'next';
+import { MODEL_LIST } from '@/lib/models';
 import { SITE } from '@/lib/site';
 import { App } from '@/ui/App';
 
@@ -8,7 +9,7 @@ const ABOUT = {
   '@context': 'https://schema.org',
   '@type': 'WebApplication',
   name: SITE.name,
-  alternateName: ['AULA F87 Software', 'AULA F87 Pro Software', 'AULA F75 Software', 'AULA F99 Software'],
+  alternateName: ['AULA Software', ...MODEL_LIST.map((m) => `AULA ${m.name} Software`)],
   url: SITE.url,
   description: SITE.description,
   image: `${SITE.url}/app.webp`,

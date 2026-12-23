@@ -1,4 +1,6 @@
-# AULA F87 Pro HID protocol
+# AULA keyboard HID protocol
+
+What the F75, F87, F87 Pro and F99 speak. They share a command set, and differ in their keys, strips and factory settings: see [`models.ts`](../web/src/lib/models.ts).
 
 Taken from the OEM driver itself (`OemDrv.exe`, decompiled with Ghidra) and checked byte for byte against the USB captures in [`captures/`](../captures/README.md). The web app implements all of it in [`web/src/lib/hid`](../web/src/lib/hid); its tests rebuild the OEM's frames from the same captures.
 
@@ -260,7 +262,7 @@ LED indices from KB.ini `K#` entries:
 
 ## Realtime stream
 
-Command `88`: the host sends whole frames with no preamble and nothing is stored. Data is a run of `R, G, B, count, index…` groups; keys not listed are off. See [STREAMING.md](STREAMING.md).
+Command `88`: the host sends whole frames with no preamble and nothing is stored. Data is a run of `R, G, B, count, index…` groups; keys not listed are off. See [STREAMING.md](../python-cli/STREAMING.md).
 
 ### Audiobar Layout
 
