@@ -28,6 +28,7 @@
 }
 
 .guide header .open-app {
+  flex: none;
   padding: 8px 14px;
   border-radius: 8px;
   background: var(--ink);
@@ -108,7 +109,18 @@
 
 .guide th {
   width: 45%;
+  padding-right: 12px;
   font-weight: 700;
+}
+
+.guide td small {
+  display: block;
+  font-size: 15px;
+  opacity: 0.75;
+}
+
+.guide .compare :is(td, thead th) {
+  width: 27%;
 }
 
 .guide footer {

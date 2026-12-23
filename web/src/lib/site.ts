@@ -10,6 +10,7 @@ export const SITE = {
 /** Every page meant for search engines, apart from the app itself. */
 export const GUIDES = [
   { path: '/help', name: 'Help' },
+  { path: '/supported', name: 'What it supports' },
   { path: '/mac', name: 'Mac' },
   { path: '/linux', name: 'Linux' },
   { path: '/not-detected', name: 'Keyboard not detected' },
