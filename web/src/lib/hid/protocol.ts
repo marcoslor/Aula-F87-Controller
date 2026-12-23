@@ -14,6 +14,7 @@ export const CMD = {
   setKeyColors: 0x02,
   setMacros: 0x03,
   setConfig: 0x04,
+  /** Which model it is. Answered like a read, though its number doesn't look like one. */
   identify: 0x05,
   ping: 0x07,
   setPalette: 0x09,
@@ -27,6 +28,9 @@ export const CMD = {
   /** The OEM driver asks this for the profile. This keyboard answers with its battery. */
   getBattery: 0x4a,
 } as const;
+
+/** What an F87 Pro answers to `identify`: `Psd` in the OEM driver's KB.ini. */
+export const F87_PRO: readonly number[] = [0x03, 0x00, 0x00, 0x00, 0x01, 0x0b];
 
 export const CONFIG_SIZE = 128;
 export const PALETTE_SIZE = 512;
@@ -174,6 +178,7 @@ const WIRED_CMD: Record<number, number> = {
 
 /** Maps a wireless command to its wired number. Wired reads set bit 7. */
 export function wiredCommand(cmd: number): number {
+  if (cmd === CMD.identify) return 0x82;
   const read = (cmd & 0x40) !== 0;
   const base = WIRED_CMD[cmd & ~0x40];
   if (base === undefined) throw new Error(`No wired equivalent for command 0x${cmd.toString(16)}`);

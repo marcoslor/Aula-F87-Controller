@@ -1,14 +1,16 @@
 import { expect, test } from 'bun:test';
 import { FACTORY_LAYERS } from '../actions';
 import device from './__fixtures__/device.json';
-import { Keyboard, PARTS } from './keyboard';
+import { Keyboard, PARTS, WrongKeyboardError } from './keyboard';
 import {
   CMD,
   Config,
+  F87_PRO,
   FRAME_DATA,
   Palette,
   Reassembler,
   buildFrame,
+  buildWiredReport,
   bytesToHex,
   checksum,
   encodeKeyColors,
@@ -39,6 +41,8 @@ interface Faults {
   sleepFor?: number;
   /** Lose most of every reply, as Bluetooth does: only the newest packet at each pick-up survives. */
   bluetooth?: boolean;
+  /** Say this when asked for the model; null doesn't answer. */
+  model?: readonly number[] | null;
 }
 
 /** A dongle that keeps blocks in memory. */
@@ -92,6 +96,12 @@ class FakeDongle implements HidPort {
 
     if (this.asleep > 0) {
       this.asleep--;
+      return;
+    }
+    if (f.cmd === CMD.identify) {
+      const model = this.faults.model === undefined ? F87_PRO : this.faults.model;
+      // A real one sends four more bytes after the model.
+      if (model) this.emit(buildFrame(CMD.identify, 1, 0, 0, Uint8Array.from([...model, 1, 0, 0, 0])));
       return;
     }
     if (f.cmd & 0x40) {
@@ -242,6 +252,30 @@ test('a setting changed on the keyboard meanwhile survives our write', async () 
   expect([after!.effect, after!.debounce]).toEqual([2, 5]);
 });
 
+for (const [name, model] of [
+  ['another model', [0x03, 0x00, 0x00, 0x00, 0x01, 0x0c]],
+  ['a keyboard that won’t say what it is', null],
+] as const) {
+  test(`${name} is never written to`, async () => {
+    for (const bluetooth of [false, true]) {
+      const port = new FakeDongle({ model, bluetooth });
+      const kb = new Keyboard(new (bluetooth ? BluetoothTransport : WirelessTransport)(port, { pace: 0 }), 1);
+      expect(kb.readAll()).rejects.toThrow(WrongKeyboardError);
+      expect(kb.readSettings()).rejects.toThrow(WrongKeyboardError);
+      const base = factoryConfig();
+      const next = base.clone();
+      next.effect = 7;
+      await expect(kb.apply({ config: { base, next }, layers: [{ id: 0, keys: new Map() }] })).rejects.toThrow(WrongKeyboardError);
+      expect(port.writes).toEqual([]);
+    }
+  });
+}
+
+test('the model is asked for exactly as the OEM driver does', () => {
+  expect(bytesToHex(buildFrame(CMD.identify, 1, 0, 0))).toBe('1305010000000000000000000000000000000019');
+  expect([...buildWiredReport(CMD.identify, 1, null, F87_PRO.length).subarray(0, 8)]).toEqual([0x82, 1, 0, 1, 0, 6, 0, 0]);
+});
+
 test('a corrupt config is never written back', async () => {
   const { port, kb } = open();
   const broken = factoryConfig().bytes.slice();
@@ -287,6 +321,7 @@ test('notifications reach the app and don’t disturb a write', async () => {
 for (const withId of [true, false]) {
   test(`wired config round trip, ${withId ? 'with' : 'without'} the report ID in replies`, async () => {
     let block = factoryConfig().bytes;
+    let asked = 0;
     const port: HidPort = {
       addEventListener() {},
       removeEventListener() {},
@@ -294,12 +329,13 @@ for (const withId of [true, false]) {
       async sendFeatureReport(id, body) {
         const b = new Uint8Array(body as ArrayBuffer);
         expect([id, b.length]).toEqual([6, 519]);
+        asked = b[0];
         if (b[0] === 0x04) block = b.slice(7, 7 + 128);
       },
       async receiveFeatureReport() {
         const out = new Uint8Array(519);
-        out[0] = 0x84;
-        out.set(block, 7);
+        out[0] = asked;
+        out.set(asked === 0x82 ? F87_PRO : block, 7);
         return new DataView((withId ? Uint8Array.from([6, ...out]) : out).buffer);
       },
     };

@@ -67,7 +67,7 @@ No keyboard at hand? Everything except saving works without one.
 | F108 Pro, F108 Pro V2 | ❌ Not supported | Use [AULA HUB](https://www.aulastar.com/aula-hub/) |
 | Magnetic (HE) keyboards | ❌ Not supported | Use [AULA HUB](https://www.aulastar.com/aula-hub/) |
 
-**Don't save to a keyboard that isn't supported.** Some use the same USB IDs as the F87 Pro, so they can connect, but their keys may be laid out differently.
+Some other AULA keyboards show up in the browser's list because they share the F87 Pro's USB IDs. The app checks the model and won't change anything on them.
 
 Have an F87 or F87 TK, or tried something that isn't tested? [Tell us how it went](https://github.com/marcoslor/aula-keyboard-software/issues).
 
