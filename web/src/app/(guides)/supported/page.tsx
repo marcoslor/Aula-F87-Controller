@@ -98,8 +98,8 @@ export default function Page() {
         </section>
       ))}
       <p>
-        <strong>Don’t save to a keyboard that isn’t supported.</strong> Some of them use the same USB IDs as the F87 Pro, so they can connect, but their keys
-        may be laid out differently.
+        Some other AULA keyboards show up in the browser’s list because they share the F87 Pro’s USB IDs. The app checks the model and won’t change anything on
+        them.
       </p>
       <p>
         <a href="https://www.aulastar.com/aula-hub/">AULA HUB</a> is AULA’s own web app. It doesn’t list the original F87 Pro. AULA says it works over the cable

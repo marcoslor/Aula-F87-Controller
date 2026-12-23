@@ -43,12 +43,16 @@ The OEM app doesn't offer Bluetooth, but the channel is there. See [Bluetooth](#
 | `03` | `43` | Macros | ≤ 4096, in 512-byte blocks | Block number |
 | `04` | `44` | Config | 128 | 0 |
 | `09` | `49` | Palette | 512 | 0 |
-| `05` | | Identify. F87 Pro replies `03 00 00 00 01 0b` | | |
+| | `05` | [Model](#model) | 6 | 0 |
 | `07` | | Is the keyboard online? | | |
 | `0A` | `4A` | Onboard profile in the OEM driver. This keyboard answers `4A` with the battery instead: percent, then the flags of the `05` notification | | |
 | `88` | | [Realtime stream](#realtime-stream) | | |
 
 The OEM app applies changes in this order: matrices, macros, config, then palette (or per-key colours in self-define mode). It rereads the config just before writing it. There is no save or commit command.
+
+### Model
+
+An F87 Pro answers `05` with `03 00 00 00 01 0B`, and four more bytes (`01 00 00 00`). The OEM driver compares the first six with `Psd` in its `KB.ini` and won't use a keyboard that says anything else. Other AULA keyboards share the USB IDs, so the web app does the same before it writes. Checked on an F87 Pro over the dongle.
 
 ### Reading the large blocks
 
@@ -84,6 +88,7 @@ The keyboard sends `0A` frames by itself:
 
 | Block | Write | Read |
 |-------|-------|------|
+| Model, argument 1 | | `82` |
 | Key matrix | `03` | `83` |
 | Config | `04` | `84` |
 | Macros | `05` | `85` |

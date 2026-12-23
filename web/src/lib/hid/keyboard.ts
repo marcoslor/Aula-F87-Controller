@@ -5,6 +5,7 @@ import { KEYS } from '../layout';
 import {
   CMD,
   CONFIG_SIZE,
+  F87_PRO,
   FRAME_DATA,
   Config,
   KEY_COLORS_SIZE,
@@ -94,12 +95,20 @@ export interface Changes {
   macros?: readonly Macro[];
 }
 
+/** Other AULA keyboards share the F87 Pro's USB IDs, but keep their keys and settings elsewhere. */
+export class WrongKeyboardError extends HidError {
+  constructor() {
+    super('This doesn’t look like an F87 Pro, so nothing was changed on it. Other AULA keyboards don’t work here yet.');
+  }
+}
+
 export class Keyboard {
   private queue: Promise<unknown> = Promise.resolve();
   private queued = 0;
   /** Told when the keyboard falls asleep in the middle of something, and when it is back. */
   onAsleep: ((asleep: boolean) => void) | null = null;
   private gaveUp = false;
+  private recognised = false;
   private closed = false;
 
   constructor(
@@ -173,6 +182,23 @@ export class Keyboard {
     const next = this.queue.then(start, start);
     this.queue = next.catch(() => {});
     return next;
+  }
+
+  /** Throws unless it says it is an F87 Pro. Nothing is written before that. */
+  private async recognise(): Promise<void> {
+    if (this.recognised) return;
+    // The OEM driver asks with a 1 over the cable and a 0 over the air.
+    const arg = this.transport.kind === 'wired' ? 1 : 0;
+    let model: Uint8Array;
+    try {
+      model = await this.patiently(() => this.transport.read(CMD.identify, arg, F87_PRO.length));
+    } catch (e) {
+      // It answers other questions but not this one.
+      if (e instanceof AsleepError && !this.gaveUp && !this.closed && (await this.answers())) throw new WrongKeyboardError();
+      throw e;
+    }
+    if (!F87_PRO.every((b, i) => model[i] === b)) throw new WrongKeyboardError();
+    this.recognised = true;
   }
 
   private async readConfig(): Promise<Config> {
@@ -285,11 +311,15 @@ export class Keyboard {
 
   /** Only the settings, which is what Bluetooth can bring in soon enough to wait for. */
   readSettings(): Promise<Config> {
-    return this.exclusive(() => this.readConfig());
+    return this.exclusive(async () => {
+      await this.recognise();
+      return this.readConfig();
+    });
   }
 
   readAll(onProgress?: (fraction: number) => void): Promise<Snapshot> {
     return this.exclusive(async () => {
+      await this.recognise();
       const config = await this.readConfig();
       onProgress?.(0.1);
 
@@ -352,6 +382,7 @@ export class Keyboard {
    */
   apply(changes: Changes, onProgress?: (fraction: number) => void): Promise<Config | null> {
     return this.exclusive(async () => {
+      await this.recognise();
       // With no macros left, an empty directory takes the place of the old one.
       const macros = changes.macros ? (changes.macros.length ? encodeMacros(changes.macros) : new Uint8Array(MACRO_BLOCK_SIZE)) : null;
       const macroBlocks = macros ? Math.ceil(macros.length / MACRO_BLOCK_SIZE) : 0;
