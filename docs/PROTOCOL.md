@@ -52,7 +52,7 @@ The OEM app applies changes in this order: matrices, macros, config, then palett
 
 ### Model
 
-An F87 Pro answers `05` with `03 00 00 00 01 0B`, and four more bytes (`01 00 00 00`). The OEM driver compares the first six with `Psd` in its `KB.ini` and won't use a keyboard that says anything else. Other AULA keyboards share the USB IDs, so the web app does the same before it writes. Checked on an F87 Pro over the dongle.
+An F87 Pro answers `05` with `03 00 00 00 01 0B`, and four more bytes (`01 00 00 00`). The OEM driver compares the first six with `Psd` in its `KB.ini` and won't use a keyboard that says anything else. Other AULA keyboards share the USB IDs, so the web app does the same before it writes. Checked on an F87 Pro over the dongle and Bluetooth.
 
 ### Reading the large blocks
 
