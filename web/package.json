@@ -10,6 +10,7 @@
     "lint": "eslint",
     "test": "bun test",
     "test:browser": "bun test/browser.ts",
+    "indexnow": "bun run scripts/indexnow.ts",
     "capture": "bun run scripts/capture-screenshots.ts"
   },
   "dependencies": {

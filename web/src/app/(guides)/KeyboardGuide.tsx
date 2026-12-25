@@ -1,12 +1,9 @@
 import Link from 'next/link';
 import { describe } from '@/lib/actions';
 import { colorwaysOf } from '@/lib/colorways';
-import type { Key } from '@/lib/layout';
 import { MODELS, stripsOf, type Model, type ModelId } from '@/lib/models';
 import { SITE } from '@/lib/site';
-
-const ARROWS: Record<string, string> = { ArrowUp: '↑', ArrowDown: '↓', ArrowLeft: '←', ArrowRight: '→' };
-const label = (k: Key) => ARROWS[k.code] ?? (k.legend.length === 1 ? k.legend : k.name);
+import { keyFor, label } from './shortcuts';
 
 const NEXT_EFFECT = 0x08000000;
 const NEXT_COLOR = 0x08020000;
@@ -61,7 +58,6 @@ export function KeyboardGuide({ id, name = MODELS[id].name, image = `/${id}.webp
   const model = MODELS[id];
   const app = `/?keyboard=${id}`;
   const colors = colorwaysOf(model).map((c) => c.name);
-  const keyFor = (action: number) => label(model.keys.find((k) => model.factory[1].get(k.index) === action)!);
   return (
     <>
       <h1>AULA {name} software, without the download</h1>
@@ -112,9 +108,51 @@ export function KeyboardGuide({ id, name = MODELS[id].name, image = `/${id}.webp
       </ul>
       {children}
 
+      <h2>Quick answers</h2>
+      <table>
+        <tbody>
+          <tr>
+            <th scope="row">
+              <Link href="/change-color">Change the color</Link>
+            </th>
+            <td>Fn + {keyFor(model, NEXT_COLOR)}</td>
+          </tr>
+          <tr>
+            <th scope="row">
+              <Link href="/change-color">Turn the lights off</Link>
+            </th>
+            <td>Fn + ↓ until they go dark</td>
+          </tr>
+          <tr>
+            <th scope="row">
+              <Link href="/bluetooth">Pair over Bluetooth</Link>
+            </th>
+            <td>Hold Fn + 1 for about three seconds</td>
+          </tr>
+          <tr>
+            <th scope="row">
+              <Link href="/battery">Check the battery</Link>
+            </th>
+            <td>Fn + B</td>
+          </tr>
+          <tr>
+            <th scope="row">
+              <Link href="/mac">Use it on a Mac</Link>
+            </th>
+            <td>Fn + E for Mac mode, Fn + W for Windows</td>
+          </tr>
+          <tr>
+            <th scope="row">
+              <Link href="/reset">Factory reset</Link>
+            </th>
+            <td>Hold Fn + Esc for about five seconds</td>
+          </tr>
+        </tbody>
+      </table>
+
       <h2>{name} Fn shortcuts</h2>
       <p>
-        To change the color without any software, hold Fn and press {keyFor(NEXT_COLOR)}. For the next effect, hold Fn and press {keyFor(NEXT_EFFECT)}. These
+        To change the color without any software, hold Fn and press {keyFor(model, NEXT_COLOR)}. For the next effect, hold Fn and press {keyFor(model, NEXT_EFFECT)}. These
         are the factory shortcuts, and you can change them in the app: open Keys, then choose Fn.
       </p>
       <Shortcuts model={model} />
