@@ -159,10 +159,10 @@ function Readout() {
 }
 
 function Header({ dim }: { dim: boolean }) {
-  const { mode, setMode, model } = useStore();
+  const { mode, setMode } = useStore();
   return (
     <header className="header">
-      <h1 className="sr-only">AULA {MODELS[model].name} software</h1>
+      <h1 className="sr-only">AULA keyboard software</h1>
       <nav className="tabs" aria-label="Sections">
         {MODES.map((m) => (
           <button key={m.id} type="button" aria-pressed={m.id === mode} onClick={() => setMode(m.id)}>

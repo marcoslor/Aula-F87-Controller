@@ -61,6 +61,18 @@ export default function Page() {
         </tbody>
       </table>
 
+      <h2>Como conectar por Bluetooth</h2>
+      <p>
+        Segure Fn e 1 por cerca de três segundos, até a luz piscar rápido. Depois escolha o teclado no Bluetooth do computador ou do celular. As teclas 2 e 3
+        guardam outros dois aparelhos. É igual no F75, F87 e F99.
+      </p>
+
+      <h2>Como ver a bateria</h2>
+      <p>Segure Fn e aperte B. No F75, a fileira de números acende: cada tecla vale cerca de 10%. No F87 e no F99, a faixa de luz mostra o nível.</p>
+
+      <h2>Como resetar o teclado</h2>
+      <p>Segure Fn e Esc por cerca de cinco segundos. As luzes, as teclas e os ajustes voltam ao padrão.</p>
+
       <h2>O software não detecta o teclado</h2>
       <ul>
         <li>Aperte qualquer tecla. O teclado não responde enquanto está dormindo.</li>
