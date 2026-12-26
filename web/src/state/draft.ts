@@ -371,8 +371,7 @@ export function sceneDraft(scene: Scene, tone: Tone, id: ModelId): Draft {
 
 /** A draft as plain JSON, for browser storage and exported files. */
 export interface SavedDraft {
-  /** From when the app only knew the F87 Pro. */
-  format: 'aula-f87-pro';
+  format: 'aula-keyboard';
   version: 1;
   /** An F87 Pro if it doesn't say. */
   model?: ModelId;
@@ -387,7 +386,7 @@ export interface SavedDraft {
 
 export function saveDraft(d: Draft): SavedDraft {
   return {
-    format: 'aula-f87-pro',
+    format: 'aula-keyboard',
     version: 1,
     model: d.model,
     config: bytesToHex(d.config.bytes),
@@ -403,7 +402,7 @@ export function saveDraft(d: Draft): SavedDraft {
 /** Throws unless the data is a complete, valid profile. */
 export function loadDraft(data: unknown): Draft {
   const s = data as SavedDraft;
-  if (s?.format !== 'aula-f87-pro' || s.version !== 1) throw new Error('This file isn’t a keyboard profile.');
+  if (s?.format !== 'aula-keyboard' || s.version !== 1) throw new Error('This file isn’t a keyboard profile.');
   const model = s.model ?? DEFAULT_MODEL;
   if (!isModelId(model)) throw new Error('This profile is for a keyboard this version doesn’t know. Reload the page and try again.');
   const broken = new Error('This profile is damaged and can’t be used.');
