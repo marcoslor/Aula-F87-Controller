@@ -847,7 +847,7 @@ export const useStore = create<State & Actions>()(
       };
     },
     {
-      name: 'aula-f87-pro',
+      name: 'aula-keyboard',
       version: 2,
       // Version 1 opened on the wrong colour version.
       migrate: (s) => ({ ...(s as State), colorway: 'sky' }) as State & Actions,
